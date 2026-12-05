@@ -189,6 +189,23 @@ public final class FileUtil {
         return new File(filePath).exists();
     }
 
+    /** 安全路径段允许的模式：仅字母、数字、下划线、短横线（覆盖时间戳ID与 default_template_* 形式） */
+    private static final java.util.regex.Pattern SAFE_PATH_SEGMENT = java.util.regex.Pattern.compile("^[A-Za-z0-9_-]+$");
+
+    /**
+     * 校验路径段是否安全（防止路径穿越）。
+     * <p>
+     * projectId/templateId 等用户输入会被直接拼入文件系统路径（{@code new File(base, id)}），
+     * {@code File.exists()} 会解析 ".." 段，不校验则可穿越出预期目录（读/写/删任意目录）。
+     * 仅允许字母、数字、下划线、短横线：拒绝路径分隔符（/ \）、".."、空白等一切非常规字符。
+     *
+     * @param segment 路径段（如 projectId、templateId）
+     * @return true-安全（可直接拼入路径）；false-不安全或为 null/空白
+     */
+    public static boolean isSafePathSegment(String segment) {
+        return segment != null && SAFE_PATH_SEGMENT.matcher(segment).matches();
+    }
+
     /**
      * 获取文件大小
      *

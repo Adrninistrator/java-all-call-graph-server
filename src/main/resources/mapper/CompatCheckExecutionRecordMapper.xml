@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.github.adrninistrator.jacgserver.mapper.CompatCheckExecutionRecordMapper">
+
+    <resultMap id="BaseResultMap" type="com.github.adrninistrator.jacgserver.model.entity.CompatCheckExecutionRecord">
+        <id column="id" property="id"/>
+        <result column="exec_id" property="execId"/>
+        <result column="project_id" property="projectId"/>
+        <result column="skip_write_db" property="skipWriteDb"/>
+        <result column="start_time" property="startTime"/>
+        <result column="end_time" property="endTime"/>
+        <result column="status" property="status"/>
+        <result column="result_dir_path" property="resultDirPath"/>
+        <result column="method_level_result_dir_path" property="methodLevelResultDirPath"/>
+        <result column="overview_summary" property="overviewSummary"/>
+        <result column="error_message" property="errorMessage"/>
+        <result column="method_level_fallback_reason" property="methodLevelFallbackReason"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_time" property="updateTime"/>
+    </resultMap>
+
+    <insert id="insert" parameterType="com.github.adrninistrator.jacgserver.model.entity.CompatCheckExecutionRecord"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO compat_check_execution_record (
+            exec_id,
+            project_id,
+            skip_write_db,
+            start_time,
+            end_time,
+            status,
+            result_dir_path,
+            method_level_result_dir_path,
+            overview_summary,
+            error_message,
+            method_level_fallback_reason,
+            create_time,
+            update_time
+        ) VALUES (
+            #{execId},
+            #{projectId},
+            #{skipWriteDb},
+            #{startTime},
+            #{endTime},
+            #{status},
+            #{resultDirPath},
+            #{methodLevelResultDirPath},
+            #{overviewSummary},
+            #{errorMessage},
+            #{methodLevelFallbackReason},
+            #{createTime},
+            #{updateTime}
+        )
+    </insert>
+
+    <update id="updateCompleted">
+        UPDATE compat_check_execution_record
+        SET status = 'completed',
+            end_time = #{endTime},
+            result_dir_path = #{resultDirPath},
+            overview_summary = #{overviewSummary},
+            update_time = CURRENT_TIMESTAMP
+        WHERE exec_id = #{execId}
+    </update>
+
+    <update id="updateFailed">
+        UPDATE compat_check_execution_record
+        SET status = 'failed',
+            end_time = #{endTime},
+            error_message = #{errorMessage},
+            update_time = CURRENT_TIMESTAMP
+        WHERE exec_id = #{execId}
+    </update>
+
+    <update id="updateMethodLevelResult">
+        UPDATE compat_check_execution_record
+        SET method_level_result_dir_path = #{methodLevelResultDirPath},
+            update_time = CURRENT_TIMESTAMP
+        WHERE exec_id = #{execId}
+    </update>
+
+    <update id="updateMethodLevelFallbackReason">
+        UPDATE compat_check_execution_record
+        SET method_level_fallback_reason = #{reason},
+            update_time = CURRENT_TIMESTAMP
+        WHERE exec_id = #{execId}
+    </update>
+
+    <update id="markRunningAsInterrupted">
+        UPDATE compat_check_execution_record
+        SET status = 'failed',
+            end_time = CURRENT_TIMESTAMP,
+            error_message = #{errorMessage},
+            update_time = CURRENT_TIMESTAMP
+        WHERE status = 'running'
+    </update>
+
+    <select id="selectAll" resultMap="BaseResultMap">
+        SELECT id, exec_id, project_id, skip_write_db, start_time, end_time, status,
+               result_dir_path, method_level_result_dir_path, overview_summary, error_message,
+               method_level_fallback_reason, create_time, update_time
+        FROM compat_check_execution_record
+        ORDER BY start_time DESC
+    </select>
+</mapper>

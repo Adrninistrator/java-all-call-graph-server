@@ -31,7 +31,7 @@ function renderTemplateList(templates) {
     container.innerHTML = templates.map(template => `
         <div class="template-item" onclick="selectTemplate('${currentProject.projectId}', '${template.templateId}')">
             <div class="template-name">${template.description || template.templateId}${template.defaultTemplate ? ' <span style="color: #28a745; font-size: 0.85em;">[默认]</span>' : ''}</div>
-            <span class="template-direction">${template.direction === 'caller' ? '向下' : '向上'}</span>
+            <span class="template-direction">${template.direction === '4caller' ? '向下' : '向上'}</span>
         </div>
     `).join('');
 }
@@ -63,7 +63,7 @@ async function showTemplateDetail() {
     document.getElementById('templateTitle').textContent = currentTemplate.description || '模板详情';
     document.getElementById('detailTemplateId').textContent = currentTemplate.templateId;
     document.getElementById('detailTemplateDescription').textContent = currentTemplate.description || '-';
-    document.getElementById('detailDirection').textContent = currentTemplate.direction === 'caller' ? '向下调用链' : '向上调用链';
+    document.getElementById('detailDirection').textContent = currentTemplate.direction === '4caller' ? '向下调用链' : '向上调用链';
 
     // 显示默认模板标记
     const isDefaultTemplate = currentTemplate.defaultTemplate === true;
@@ -74,6 +74,8 @@ async function showTemplateDetail() {
     if (isDefaultTemplate) {
         document.querySelectorAll('#templateDetail .panel-actions .btn-success, #templateDetail .panel-actions .btn-warning').forEach(btn => {
             btn.style.display = 'none';
+            // 若之前被只读提示包裹，移除包裹避免占位
+            unwrapDisabledTip(btn);
         });
     } else {
         document.querySelectorAll('#templateDetail .panel-actions .btn-success, #templateDetail .panel-actions .btn-warning').forEach(btn => {
@@ -83,6 +85,8 @@ async function showTemplateDetail() {
 
     // 检查项目是否正在执行，如果是则禁用模板按钮
     await checkProjectExecutionAndDisableButtons();
+    // 跨模式项目：写操作按钮保持禁用并显示提示
+    applyReadonlyToTemplateButtons();
 }
 
 /**
@@ -115,6 +119,10 @@ function backToProject() {
  * 显示创建模板模态框
  */
 function showCreateTemplateModal() {
+    if (!isAnalysisMode()) {
+        showToast('兼容性分析模式不支持模板功能，请以 analysis 模式启动后使用', 'warning');
+        return;
+    }
     document.getElementById('templateModalTitle').textContent = '新建模板';
     // 新建模板时不显示"编辑配置参数"按钮，创建后可通过编辑功能修改配置参数
     document.getElementById('templateModalHeaderActions').innerHTML = '';
@@ -124,12 +132,14 @@ function showCreateTemplateModal() {
     // 清空表单
     document.getElementById('templateDescription').value = '';
     document.getElementById('templateDescription').disabled = false;
-    document.getElementById('templateDirection').value = 'caller';
+    document.getElementById('templateDirection').value = '4caller';
     document.getElementById('isDefaultTemplate').checked = false;
     document.getElementById('entryPoints').value = '';
     document.getElementById('entryPoints').disabled = false;
     document.getElementById('enableFindStack').checked = false;
+    document.getElementById('enableFindStack').disabled = false;
     document.getElementById('findStackKeywords').value = '';
+    document.getElementById('findStackKeywords').disabled = false;
     document.getElementById('findStackKeywordsGroup').style.display = 'none';
     updateEntryPointLabel();
     document.getElementById('templateModalConfirm').onclick = createTemplate;
@@ -324,7 +334,7 @@ async function createTemplate() {
         templateConfig ? templateConfig.listConfig : {}
     );
     if (enableFindStack && findStackKeywords.length > 0) {
-        if (direction === 'caller') {
+        if (direction === '4caller') {
             listConfig[JacgEnum.OCFULE_FIND_STACK_KEYWORD_4ER] = findStackKeywords;
         } else {
             listConfig[JacgEnum.OCFULE_FIND_STACK_KEYWORD_4EE] = findStackKeywords;
@@ -342,7 +352,7 @@ async function createTemplate() {
             setConfig: Object.assign(
                 {},
                 templateConfig ? templateConfig.setConfig : {},
-                direction === 'caller' 
+                direction === '4caller' 
                     ? { [JacgEnum.OCFUSE_METHOD_CLASS_4CALLER]: entryPoints }
                     : { [JacgEnum.OCFUSE_METHOD_CLASS_4CALLEE]: entryPoints }
             ),
@@ -384,13 +394,13 @@ function editTemplate() {
     const listConfig = currentTemplate.jacgConfig && currentTemplate.jacgConfig.listConfig 
         ? currentTemplate.jacgConfig.listConfig 
         : {};
-    const entryPoints = currentTemplate.direction === 'caller' 
+    const entryPoints = currentTemplate.direction === '4caller' 
         ? (setConfig[JacgEnum.OCFUSE_METHOD_CLASS_4CALLER] || [])
         : (setConfig[JacgEnum.OCFUSE_METHOD_CLASS_4CALLEE] || []);
     const entryPointsText = entryPoints.join('\n');
     
     // 获取关键字配置
-    const findStackKeywords = currentTemplate.direction === 'caller' 
+    const findStackKeywords = currentTemplate.direction === '4caller' 
         ? (listConfig[JacgEnum.OCFULE_FIND_STACK_KEYWORD_4ER] || [])
         : (listConfig[JacgEnum.OCFULE_FIND_STACK_KEYWORD_4EE] || []);
     const findStackKeywordsText = findStackKeywords.join('\n');
@@ -403,7 +413,7 @@ function editTemplate() {
     document.getElementById('editTemplateForm').classList.remove('hidden');
     // 填充数据
     document.getElementById('editTemplateDescription').value = currentTemplate.description || '';
-    document.getElementById('editTemplateDirection').value = currentTemplate.direction || 'caller';
+    document.getElementById('editTemplateDirection').value = currentTemplate.direction || '4caller';
     document.getElementById('editEntryPoints').value = entryPointsText;
 
     // 默认模板禁止修改描述、方向、入口类/方法
@@ -413,9 +423,20 @@ function editTemplate() {
     document.getElementById('editEntryPoints').disabled = isDefaultTemplate;
     document.getElementById('editDefaultTemplateInfoGroup').style.display = isDefaultTemplate ? '' : 'none';
 
-    document.getElementById('editEnableFindStack').checked = enableFindStack;
-    document.getElementById('editFindStackKeywords').value = findStackKeywordsText;
-    document.getElementById('editFindStackKeywordsGroup').style.display = enableFindStack ? 'block' : 'none';
+    // 默认模板：关键字使用占位符且禁止修改，"生成调用链根据关键字生成堆栈"勾选且禁止操作
+    if (isDefaultTemplate) {
+        document.getElementById('editEnableFindStack').checked = true;
+        document.getElementById('editEnableFindStack').disabled = true;
+        document.getElementById('editFindStackKeywords').value = '${place_holder}';
+        document.getElementById('editFindStackKeywords').disabled = true;
+        document.getElementById('editFindStackKeywordsGroup').style.display = 'block';
+    } else {
+        document.getElementById('editEnableFindStack').checked = enableFindStack;
+        document.getElementById('editEnableFindStack').disabled = false;
+        document.getElementById('editFindStackKeywords').value = findStackKeywordsText;
+        document.getElementById('editFindStackKeywords').disabled = false;
+        document.getElementById('editFindStackKeywordsGroup').style.display = enableFindStack ? 'block' : 'none';
+    }
     updateEditEntryPointLabel();
     document.getElementById('templateModalConfirm').onclick = updateTemplate;
     document.getElementById('templateModal').classList.remove('hidden');
@@ -546,7 +567,7 @@ async function updateTemplate() {
     const finalSetConfig = Object.assign(
         {},
         templateConfig ? templateConfig.setConfig : (currentTemplate.jacgConfig ? currentTemplate.jacgConfig.setConfig : {}),
-        direction === 'caller' 
+        direction === '4caller' 
             ? { [JacgEnum.OCFUSE_METHOD_CLASS_4CALLER]: entryPoints }
             : { [JacgEnum.OCFUSE_METHOD_CLASS_4CALLEE]: entryPoints }
     );
@@ -557,7 +578,7 @@ async function updateTemplate() {
         templateConfig ? templateConfig.listConfig : (currentTemplate.jacgConfig ? currentTemplate.jacgConfig.listConfig : {})
     );
     if (enableFindStack && findStackKeywords.length > 0) {
-        if (direction === 'caller') {
+        if (direction === '4caller') {
             finalListConfig[JacgEnum.OCFULE_FIND_STACK_KEYWORD_4ER] = findStackKeywords;
         } else {
             finalListConfig[JacgEnum.OCFULE_FIND_STACK_KEYWORD_4EE] = findStackKeywords;
@@ -620,7 +641,7 @@ async function applyTemplate() {
     const finalSetConfig = Object.assign(
         {},
         templateConfig ? templateConfig.setConfig : (currentTemplate.jacgConfig ? currentTemplate.jacgConfig.setConfig : {}),
-        direction === 'caller' 
+        direction === '4caller' 
             ? { [JacgEnum.OCFUSE_METHOD_CLASS_4CALLER]: entryPoints }
             : { [JacgEnum.OCFUSE_METHOD_CLASS_4CALLEE]: entryPoints }
     );
@@ -631,7 +652,7 @@ async function applyTemplate() {
         templateConfig ? templateConfig.listConfig : (currentTemplate.jacgConfig ? currentTemplate.jacgConfig.listConfig : {})
     );
     if (enableFindStack && findStackKeywords.length > 0) {
-        if (direction === 'caller') {
+        if (direction === '4caller') {
             finalListConfig[JacgEnum.OCFULE_FIND_STACK_KEYWORD_4ER] = findStackKeywords;
         } else {
             finalListConfig[JacgEnum.OCFULE_FIND_STACK_KEYWORD_4EE] = findStackKeywords;
@@ -745,6 +766,38 @@ async function doCopyTemplate() {
 }
 
 /**
+ * 跨模式项目只读：禁用模板详情页的写操作按钮并显示提示
+ * 保留：查询执行记录、返回项目
+ */
+function applyReadonlyToTemplateButtons() {
+    if (!currentProject) {
+        return;
+    }
+    // 模板/常规分析仅 analysis 模式可用；compat 模式统一禁用模板操作按钮
+    if (!isAnalysisMode()) {
+        disableTemplateActionButtons('兼容性分析模式不支持模板功能');
+        return;
+    }
+    if (isProjectWritable(currentProject)) {
+        return;
+    }
+    disableTemplateActionButtons(READONLY_BUTTON_TIP);
+}
+
+/**
+ * 禁用模板详情页的写操作按钮（保留：查询执行记录、返回项目）
+ */
+function disableTemplateActionButtons(tip) {
+    document.querySelectorAll('#templateDetail .panel-actions button').forEach(btn => {
+        const onclick = btn.getAttribute('onclick') || '';
+        if (onclick.indexOf('backToProject') !== -1 || onclick.indexOf('showTemplateExecutionRecordModal') !== -1) {
+            return;
+        }
+        setDisabledWithTip(btn, true, tip);
+    });
+}
+
+/**
  * 禁用模板详情页的操作按钮
  * 禁用：生成调用链、生成调用链根据关键字生成堆栈、编辑、删除、复制
  * 不禁用：查询执行记录、返回项目
@@ -764,10 +817,15 @@ function disableTemplateButtons() {
  * 启用模板详情页的所有操作按钮
  */
 function enableTemplateButtons() {
-    // 启用所有按钮
+    // 模板/常规分析仅 analysis 模式可用；跨模式项目只读
+    if (!isAnalysisMode() || (currentProject && !isProjectWritable(currentProject))) {
+        applyReadonlyToTemplateButtons();
+        return;
+    }
+    // 启用所有按钮（同时清理只读提示包裹）
     const buttons = document.querySelectorAll('#templateDetail .panel-actions button');
     buttons.forEach(btn => {
-        btn.disabled = false;
+        setDisabledWithTip(btn, false);
     });
 }
 
@@ -903,11 +961,11 @@ function showEntryPointDescription() {
     const createForm = document.getElementById('createTemplateForm');
     let direction;
     if (editForm && !editForm.classList.contains('hidden')) {
-        direction = document.getElementById('editTemplateDirection')?.value || 'caller';
+        direction = document.getElementById('editTemplateDirection')?.value || '4caller';
     } else if (createForm && !createForm.classList.contains('hidden')) {
-        direction = document.getElementById('templateDirection')?.value || 'caller';
+        direction = document.getElementById('templateDirection')?.value || '4caller';
     } else {
-        direction = 'caller';
+        direction = '4caller';
     }
     // 调用后端API，根据方向获取配置描述
     showConfigDescriptionByDirection('entry-point', direction);
@@ -922,11 +980,11 @@ function showFindStackKeywordsDescription() {
     const createForm = document.getElementById('createTemplateForm');
     let direction;
     if (editForm && !editForm.classList.contains('hidden')) {
-        direction = document.getElementById('editTemplateDirection')?.value || 'caller';
+        direction = document.getElementById('editTemplateDirection')?.value || '4caller';
     } else if (createForm && !createForm.classList.contains('hidden')) {
-        direction = document.getElementById('templateDirection')?.value || 'caller';
+        direction = document.getElementById('templateDirection')?.value || '4caller';
     } else {
-        direction = 'caller';
+        direction = '4caller';
     }
     // 调用后端API，根据方向获取配置描述
     showConfigDescriptionByDirection('find-stack-keyword', direction);
@@ -974,10 +1032,10 @@ function updateEditEntryPointLabel() {
  * 更新关键字标签（新建模板）
  */
 function updateFindStackKeywordsLabel() {
-    const direction = document.getElementById('templateDirection')?.value || 'caller';
+    const direction = document.getElementById('templateDirection')?.value || '4caller';
     const label = document.getElementById('findStackKeywordsLabel');
     if (label) {
-        label.textContent = direction === 'caller' ? '关键字（向下调用链）' : '关键字（向上调用链）';
+        label.textContent = direction === '4caller' ? '关键字（向下调用链）' : '关键字（向上调用链）';
     }
 }
 
@@ -985,10 +1043,10 @@ function updateFindStackKeywordsLabel() {
  * 更新关键字标签（编辑模板）
  */
 function updateEditFindStackKeywordsLabel() {
-    const direction = document.getElementById('editTemplateDirection')?.value || 'caller';
+    const direction = document.getElementById('editTemplateDirection')?.value || '4caller';
     const label = document.getElementById('editFindStackKeywordsLabel');
     if (label) {
-        label.textContent = direction === 'caller' ? '关键字（向下调用链）' : '关键字（向上调用链）';
+        label.textContent = direction === '4caller' ? '关键字（向下调用链）' : '关键字（向上调用链）';
     }
 }
 
@@ -1004,18 +1062,32 @@ function onDefaultTemplateToggle() {
     // 默认模板时，描述字段自动填充固定描述并禁用
     const descInput = document.getElementById('templateDescription');
     const entryPointsInput = document.getElementById('entryPoints');
-    const direction = document.getElementById('templateDirection')?.value || 'caller';
+    const enableFindStackCheckbox = document.getElementById('enableFindStack');
+    const findStackKeywordsInput = document.getElementById('findStackKeywords');
+    const findStackKeywordsGroup = document.getElementById('findStackKeywordsGroup');
+    const direction = document.getElementById('templateDirection')?.value || '4caller';
     if (isDefault) {
-        descInput.value = direction === 'caller' ? 'default_template_4er' : 'default_template_4ee';
+        descInput.value = direction === '4caller' ? 'default_template_4er' : 'default_template_4ee';
         descInput.disabled = true;
         // 默认模板入口类/方法使用占位符且禁止修改
         entryPointsInput.value = '${place_holder}';
         entryPointsInput.disabled = true;
+        // 默认模板关键字使用占位符且禁止修改，"生成调用链根据关键字生成堆栈"勾选且禁止操作
+        enableFindStackCheckbox.checked = true;
+        enableFindStackCheckbox.disabled = true;
+        findStackKeywordsInput.value = '${place_holder}';
+        findStackKeywordsInput.disabled = true;
+        findStackKeywordsGroup.style.display = 'block';
     } else {
         descInput.value = '';
         descInput.disabled = false;
         entryPointsInput.value = '';
         entryPointsInput.disabled = false;
+        enableFindStackCheckbox.checked = false;
+        enableFindStackCheckbox.disabled = false;
+        findStackKeywordsInput.value = '';
+        findStackKeywordsInput.disabled = false;
+        findStackKeywordsGroup.style.display = 'none';
     }
 }
 
@@ -1026,7 +1098,7 @@ function onDefaultTemplateDirectionChange() {
     const isDefault = document.getElementById('isDefaultTemplate')?.checked || false;
     if (isDefault) {
         const descInput = document.getElementById('templateDescription');
-        const direction = document.getElementById('templateDirection')?.value || 'caller';
-        descInput.value = direction === 'caller' ? 'default_template_4er' : 'default_template_4ee';
+        const direction = document.getElementById('templateDirection')?.value || '4caller';
+        descInput.value = direction === '4caller' ? 'default_template_4er' : 'default_template_4ee';
     }
 }

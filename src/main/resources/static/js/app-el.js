@@ -138,7 +138,7 @@ async function showElContextMenu(event, textarea, name) {
             const isFirst = index === 0;
             html += `<div class="el-menu-items-panel ${isFirst ? 'active' : ''}" id="${category.id}">`;
             category.items.forEach(item => {
-                html += `<div class="el-menu-item" onclick="insertElText('${textarea.id}', '${escapeHtml(item.insertText)}')">${escapeHtml(item.displayText)}</div>`;
+                html += `<div class="el-menu-item" data-textarea="${escapeHtml(textarea.id)}" data-insert="${escapeHtml(item.insertText)}" onclick="insertElText(this.dataset.textarea, this.dataset.insert)">${escapeHtml(item.displayText)}</div>`;
             });
             html += '</div>';
         });

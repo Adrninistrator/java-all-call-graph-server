@@ -40,6 +40,7 @@ public class TemplateExecutionRecordControllerTest extends BaseTest {
         // 创建测试项目
         Map<String, Object> projectBody = new LinkedHashMap<>();
         projectBody.put("description", "模板执行记录测试项目_" + System.currentTimeMillis());
+        projectBody.put("appName", "test_tmpl_exec_record");
 
         Map<String, Object> javacg2Config = new LinkedHashMap<>();
         Map<String, List<String>> listConfig = new LinkedHashMap<>();
@@ -60,7 +61,7 @@ public class TemplateExecutionRecordControllerTest extends BaseTest {
         // 创建测试模板
         Map<String, Object> templateBody = new LinkedHashMap<>();
         templateBody.put("description", "模板执行记录测试模板");
-        templateBody.put("direction", "caller");
+        templateBody.put("direction", "4caller");
         templateBody.put("defaultTemplate", false);
 
         Map<String, Object> jacgConfig = new LinkedHashMap<>();

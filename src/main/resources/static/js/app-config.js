@@ -325,7 +325,7 @@ async function showConfigDescription(configType, enumName) {
  * 后端根据方向返回对应的配置信息，前端只负责展示
  * 
  * @param configType 配置类型（entry-point/find-stack-keyword）
- * @param direction 调用链方向（caller/callee）
+ * @param direction 调用链方向（4caller/4callee）
  */
 async function showConfigDescriptionByDirection(configType, direction) {
     try {

@@ -34,7 +34,7 @@ public class FindStackExecutionRecord implements Serializable {
     private String templateId;
 
     /**
-     * 调用链方向：caller / callee
+     * 调用链方向：4caller / 4callee
      */
     private String direction;
 
@@ -77,6 +77,21 @@ public class FindStackExecutionRecord implements Serializable {
      * 错误信息（失败时）
      */
     private String errorMessage;
+
+    /**
+     * 日志文件路径（经File.getCanonicalPath处理，使用当前操作系统的分隔符）
+     */
+    private String logFilePath;
+
+    /**
+     * 生成的调用堆栈文件路径列表（JSON格式，存储List<String>）
+     */
+    private String stackFilePaths;
+
+    /**
+     * 其他形式的调用堆栈文件目录路径列表（JSON格式，存储List<String>）
+     */
+    private String otherFormsStackDirPaths;
 
     public Long getId() {
         return id;
@@ -180,5 +195,29 @@ public class FindStackExecutionRecord implements Serializable {
 
     public void setErrorMessage(String errorMessage) {
         this.errorMessage = errorMessage;
+    }
+
+    public String getLogFilePath() {
+        return logFilePath;
+    }
+
+    public void setLogFilePath(String logFilePath) {
+        this.logFilePath = logFilePath;
+    }
+
+    public String getStackFilePaths() {
+        return stackFilePaths;
+    }
+
+    public void setStackFilePaths(String stackFilePaths) {
+        this.stackFilePaths = stackFilePaths;
+    }
+
+    public String getOtherFormsStackDirPaths() {
+        return otherFormsStackDirPaths;
+    }
+
+    public void setOtherFormsStackDirPaths(String otherFormsStackDirPaths) {
+        this.otherFormsStackDirPaths = otherFormsStackDirPaths;
     }
 }

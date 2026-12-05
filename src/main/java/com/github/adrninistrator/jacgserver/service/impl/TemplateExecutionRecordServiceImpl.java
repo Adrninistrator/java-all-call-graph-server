@@ -108,9 +108,11 @@ public class TemplateExecutionRecordServiceImpl implements TemplateExecutionReco
     }
 
     @Override
-    public void updateFindStackStatus(Long id, String status, Long duration, String outputDir, String errorMessage) {
-        findStackExecutionRecordMapper.updateStatus(id, status, new Date(), duration, outputDir, errorMessage);
-        logger.info("更新关键字生成堆栈执行状态: id={}, status={}, outputDir={}", id, status, outputDir);
+    public void updateFindStackStatus(Long id, String status, Long duration, String outputDir, String logFilePath, String errorMessage,
+                                       String stackFilePaths, String otherFormsStackDirPaths) {
+        findStackExecutionRecordMapper.updateStatus(id, status, new Date(), duration, outputDir, logFilePath, errorMessage,
+                stackFilePaths, otherFormsStackDirPaths);
+        logger.info("更新关键字生成堆栈执行状态: id={}, status={}, outputDir={}, logFilePath={}", id, status, outputDir, logFilePath);
     }
 
     @Override
@@ -133,5 +135,36 @@ public class TemplateExecutionRecordServiceImpl implements TemplateExecutionReco
     @Override
     public FindStackExecutionRecord getFindStackRecordById(Long id) {
         return findStackExecutionRecordMapper.findById(id);
+    }
+
+    @Override
+    public FindStackExecutionRecord getFindStackRecordByExecId(String execId) {
+        return findStackExecutionRecordMapper.findByExecId(execId);
+    }
+
+    @Override
+    public CallGraphExecutionRecord getLatestCallGraphByTemplateId(String templateId) {
+        return callGraphExecutionRecordMapper.findLatestByTemplateId(templateId);
+    }
+
+    @Override
+    public FindStackExecutionRecord getLatestFindStackByTemplateId(String templateId) {
+        return findStackExecutionRecordMapper.findLatestByTemplateId(templateId);
+    }
+
+    @Override
+    public int cleanupStaleRunningRecords() {
+        try {
+            int callGraphCount = callGraphExecutionRecordMapper.cleanupStaleRunningRecords();
+            int findStackCount = findStackExecutionRecordMapper.cleanupStaleRunningRecords();
+            return callGraphCount + findStackCount;
+        } catch (org.springframework.jdbc.BadSqlGrammarException e) {
+            // 首次启动时表尚未由 DatabaseInitializer 创建，属正常，跳过清理不打印 ERROR
+            logger.debug("模板执行记录表尚未创建，跳过清理遗留 running 记录: {}", e.getMessage());
+            return 0;
+        } catch (Exception e) {
+            logger.error("清理遗留的running状态模板执行记录失败", e);
+            return 0;
+        }
     }
 }

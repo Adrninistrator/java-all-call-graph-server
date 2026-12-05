@@ -1,6 +1,6 @@
 package com.github.adrninistrator.jacgserver.service;
 
-import com.github.adrninistrator.jacgserver.service.impl.SystemServiceImpl;
+import com.github.adrninistrator.jacgserver.model.dto.OpenDirectoryResult;
 
 /**
  * 系统服务接口
@@ -16,7 +16,7 @@ public interface SystemService {
      * @param directoryPath 目录路径
      * @return 打开结果，包含是否成功和消息
      */
-    SystemServiceImpl.OpenDirectoryResult openDirectory(String directoryPath);
+    OpenDirectoryResult openDirectory(String directoryPath);
 
     /**
      * 获取应用根目录
@@ -31,7 +31,7 @@ public interface SystemService {
      * @param projectId 项目ID
      * @return 打开结果，包含是否成功和消息
      */
-    SystemServiceImpl.OpenDirectoryResult openProjectLogDirectory(String projectId);
+    OpenDirectoryResult openProjectLogDirectory(String projectId);
 
     /**
      * 打开执行记录的输出目录（安全方式）
@@ -41,5 +41,5 @@ public interface SystemService {
      * @param recordId   记录ID
      * @return 打开结果，包含是否成功和消息
      */
-    SystemServiceImpl.OpenDirectoryResult openExecutionOutputDirectory(String recordType, Long recordId);
+    OpenDirectoryResult openExecutionOutputDirectory(String recordType, Long recordId);
 }

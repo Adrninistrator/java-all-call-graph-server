@@ -38,6 +38,7 @@ public class ExecutionRecordControllerTest extends BaseTest {
 
         Map<String, Object> projectBody = new LinkedHashMap<>();
         projectBody.put("description", "执行记录测试项目_" + System.currentTimeMillis());
+        projectBody.put("appName", "test_exec_record");
 
         Map<String, Object> javacg2Config = new LinkedHashMap<>();
         Map<String, List<String>> listConfig = new LinkedHashMap<>();

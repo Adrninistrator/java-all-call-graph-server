@@ -120,7 +120,7 @@ public class ExecutionRecordServiceImpl implements ExecutionRecordService {
             return analysisExecutionRecordMapper.selectByExecId(execId);
         } catch (Exception e) {
             logger.error("查询执行记录失败: execId={}", execId, e);
-            return null;
+            throw new RuntimeException("查询执行记录失败: " + e.getMessage(), e);
         }
     }
 
@@ -130,7 +130,7 @@ public class ExecutionRecordServiceImpl implements ExecutionRecordService {
             return analysisExecutionRecordMapper.selectById(id);
         } catch (Exception e) {
             logger.error("查询执行记录失败: id={}", id, e);
-            return null;
+            throw new RuntimeException("查询执行记录失败: " + e.getMessage(), e);
         }
     }
 
@@ -140,7 +140,31 @@ public class ExecutionRecordServiceImpl implements ExecutionRecordService {
             return analysisExecutionRecordMapper.selectLatestSuccessByProjectId(projectId);
         } catch (Exception e) {
             logger.error("查询项目最近成功执行记录失败: projectId={}", projectId, e);
-            return null;
+            throw new RuntimeException("查询项目最近成功执行记录失败: " + e.getMessage(), e);
+        }
+    }
+
+    @Override
+    public AnalysisExecutionRecord getLatestByProjectId(String projectId) {
+        try {
+            return analysisExecutionRecordMapper.selectLatestByProjectId(projectId);
+        } catch (Exception e) {
+            logger.error("查询项目最近执行记录失败: projectId={}", projectId, e);
+            throw new RuntimeException("查询项目最近执行记录失败: " + e.getMessage(), e);
+        }
+    }
+
+    @Override
+    public int cleanupStaleRunningRecords() {
+        try {
+            return analysisExecutionRecordMapper.cleanupStaleRunningRecords();
+        } catch (org.springframework.jdbc.BadSqlGrammarException e) {
+            // 首次启动时表尚未由 DatabaseInitializer 创建，属正常，跳过清理不打印 ERROR
+            logger.debug("analysis_execution_record 表尚未创建，跳过清理遗留 running 记录: {}", e.getMessage());
+            return 0;
+        } catch (Exception e) {
+            logger.error("清理遗留的running状态记录失败", e);
+            return 0;
         }
     }
 

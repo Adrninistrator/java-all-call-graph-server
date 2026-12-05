@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.github.adrninistrator.jacgserver.mapper.JdkEnvDbGenRecordMapper">
+
+    <resultMap id="BaseResultMap" type="com.github.adrninistrator.jacgserver.model.entity.JdkEnvDbGenRecord">
+        <id column="id" property="id"/>
+        <result column="exec_id" property="execId"/>
+        <result column="project_id" property="projectId"/>
+        <result column="jdk_dir" property="jdkDir"/>
+        <result column="jdk_version" property="jdkVersion"/>
+        <result column="cache_dir_name" property="cacheDirName"/>
+        <result column="source_dir_path" property="sourceDirPath"/>
+        <result column="env_db_path" property="envDbPath"/>
+        <result column="log_file_path" property="logFilePath"/>
+        <result column="compat_mode" property="compatMode"/>
+        <result column="jmod_program_path" property="jmodProgramPath"/>
+        <result column="start_time" property="startTime"/>
+        <result column="end_time" property="endTime"/>
+        <result column="status" property="status"/>
+        <result column="error_message" property="errorMessage"/>
+        <result column="create_time" property="createTime"/>
+        <result column="update_time" property="updateTime"/>
+    </resultMap>
+
+    <insert id="insert" parameterType="com.github.adrninistrator.jacgserver.model.entity.JdkEnvDbGenRecord"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO jdk_env_db_gen_record (
+            exec_id,
+            project_id,
+            jdk_dir,
+            jdk_version,
+            cache_dir_name,
+            source_dir_path,
+            env_db_path,
+            log_file_path,
+            compat_mode,
+            jmod_program_path,
+            start_time,
+            end_time,
+            status,
+            error_message,
+            create_time,
+            update_time
+        ) VALUES (
+            #{execId},
+            #{projectId},
+            #{jdkDir},
+            #{jdkVersion},
+            #{cacheDirName},
+            #{sourceDirPath},
+            #{envDbPath},
+            #{logFilePath},
+            #{compatMode},
+            #{jmodProgramPath},
+            #{startTime},
+            #{endTime},
+            #{status},
+            #{errorMessage},
+            #{createTime},
+            #{updateTime}
+        )
+    </insert>
+
+    <update id="updateCompleted">
+        UPDATE jdk_env_db_gen_record
+        SET status = 'completed',
+            end_time = #{endTime},
+            update_time = CURRENT_TIMESTAMP
+        WHERE exec_id = #{execId}
+    </update>
+
+    <update id="updateFailed">
+        UPDATE jdk_env_db_gen_record
+        SET status = 'failed',
+            end_time = #{endTime},
+            error_message = #{errorMessage},
+            update_time = CURRENT_TIMESTAMP
+        WHERE exec_id = #{execId}
+    </update>
+
+    <update id="markRunningAsInterrupted">
+        UPDATE jdk_env_db_gen_record
+        SET status = 'failed',
+            end_time = CURRENT_TIMESTAMP,
+            error_message = #{errorMessage},
+            update_time = CURRENT_TIMESTAMP
+        WHERE status = 'running'
+    </update>
+
+    <select id="selectLatestCompletedCompat" resultMap="BaseResultMap">
+        SELECT id, exec_id, project_id, jdk_dir, jdk_version, cache_dir_name, source_dir_path,
+               env_db_path, log_file_path, compat_mode, jmod_program_path, start_time, end_time, status, error_message,
+               create_time, update_time
+        FROM jdk_env_db_gen_record
+        WHERE status = 'completed' AND compat_mode = TRUE
+        ORDER BY end_time DESC
+        LIMIT 1
+    </select>
+
+    <select id="selectAll" resultMap="BaseResultMap">
+        SELECT id, exec_id, project_id, jdk_dir, jdk_version, cache_dir_name, source_dir_path,
+               env_db_path, log_file_path, compat_mode, jmod_program_path, start_time, end_time, status, error_message,
+               create_time, update_time
+        FROM jdk_env_db_gen_record
+        ORDER BY start_time DESC
+    </select>
+</mapper>

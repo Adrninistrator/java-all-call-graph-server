@@ -45,6 +45,7 @@ public class TemplateControllerTest extends BaseTest {
 
         Map<String, Object> projectBody = new LinkedHashMap<>();
         projectBody.put("description", "模板测试项目_" + System.currentTimeMillis());
+        projectBody.put("appName", "test_template");
 
         Map<String, Object> javacg2Config = new LinkedHashMap<>();
         Map<String, List<String>> listConfig = new LinkedHashMap<>();
@@ -69,7 +70,7 @@ public class TemplateControllerTest extends BaseTest {
     private String buildCreateCallerTemplateBody(String description) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("description", description);
-        body.put("direction", "caller");
+        body.put("direction", "4caller");
         body.put("defaultTemplate", false);
 
         Map<String, Object> jacgConfig = new LinkedHashMap<>();
@@ -99,7 +100,7 @@ public class TemplateControllerTest extends BaseTest {
     private String buildCreateCalleeTemplateBody(String description) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("description", description);
-        body.put("direction", "callee");
+        body.put("direction", "4callee");
         body.put("defaultTemplate", false);
 
         Map<String, Object> jacgConfig = new LinkedHashMap<>();
@@ -135,7 +136,7 @@ public class TemplateControllerTest extends BaseTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
                 .andExpect(jsonPath("$.data.templateId").exists())
-                .andExpect(jsonPath("$.data.direction").value("caller"))
+                .andExpect(jsonPath("$.data.direction").value("4caller"))
                 .andReturn();
 
         callerTemplateId = extractJsonValue(result.getResponse().getContentAsString(), "$.data.templateId");
@@ -159,7 +160,7 @@ public class TemplateControllerTest extends BaseTest {
     void testUpdateTemplateConfig() throws Exception {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("description", "测试模板_caller");
-        body.put("direction", "caller");
+        body.put("direction", "4caller");
 
         Map<String, Object> jacgConfig = new LinkedHashMap<>();
         Map<String, Object> mainConfig = new LinkedHashMap<>();
@@ -211,7 +212,7 @@ public class TemplateControllerTest extends BaseTest {
                         .content(body))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
-                .andExpect(jsonPath("$.data.direction").value("callee"))
+                .andExpect(jsonPath("$.data.direction").value("4callee"))
                 .andReturn();
 
         calleeTemplateId = extractJsonValue(result.getResponse().getContentAsString(), "$.data.templateId");
@@ -278,7 +279,7 @@ public class TemplateControllerTest extends BaseTest {
     void testCreateTemplateProjectNotFound() throws Exception {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("description", "测试模板");
-        body.put("direction", "caller");
+        body.put("direction", "4caller");
 
         mockMvc.perform(post("/api/v1/projects/{projectId}/templates", "nonexistent_project")
                         .contentType("application/json")
@@ -292,7 +293,7 @@ public class TemplateControllerTest extends BaseTest {
     void testCreateTemplateEmptyDescription() throws Exception {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("description", "");
-        body.put("direction", "caller");
+        body.put("direction", "4caller");
 
         mockMvc.perform(post("/api/v1/projects/{projectId}/templates", testProjectId)
                         .contentType("application/json")
@@ -306,7 +307,7 @@ public class TemplateControllerTest extends BaseTest {
     void testCreateTemplateNoEntryPoints() throws Exception {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("description", "测试模板_无入口_" + System.currentTimeMillis());
-        body.put("direction", "caller");
+        body.put("direction", "4caller");
         body.put("defaultTemplate", false);
 
         Map<String, Object> jacgConfig = new LinkedHashMap<>();
@@ -324,7 +325,7 @@ public class TemplateControllerTest extends BaseTest {
     @Order(14)
     void testCreateDefaultCalleeTemplate() throws Exception {
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("direction", "callee");
+        body.put("direction", "4callee");
         body.put("defaultTemplate", true);
 
         MvcResult result = mockMvc.perform(post("/api/v1/projects/{projectId}/templates", testProjectId)
@@ -343,7 +344,7 @@ public class TemplateControllerTest extends BaseTest {
     @Order(15)
     void testCreateDefaultCallerTemplate() throws Exception {
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("direction", "caller");
+        body.put("direction", "4caller");
         body.put("defaultTemplate", true);
 
         MvcResult result = mockMvc.perform(post("/api/v1/projects/{projectId}/templates", testProjectId)
@@ -362,7 +363,7 @@ public class TemplateControllerTest extends BaseTest {
     @Order(16)
     void testDuplicateDefaultCalleeTemplate() throws Exception {
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("direction", "callee");
+        body.put("direction", "4callee");
         body.put("defaultTemplate", true);
 
         mockMvc.perform(post("/api/v1/projects/{projectId}/templates", testProjectId)
@@ -380,7 +381,7 @@ public class TemplateControllerTest extends BaseTest {
     void testUpdateDefaultCalleeTemplateModifyEntryPoint() throws Exception {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("description", "default_template_4ee");
-        body.put("direction", "callee");
+        body.put("direction", "4callee");
 
         Map<String, Object> jacgConfig = new LinkedHashMap<>();
         Map<String, List<String>> setConfig = new LinkedHashMap<>();
@@ -406,7 +407,7 @@ public class TemplateControllerTest extends BaseTest {
     void testUpdateDefaultCallerTemplateModifyEntryPoint() throws Exception {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("description", "default_template_4er");
-        body.put("direction", "caller");
+        body.put("direction", "4caller");
 
         Map<String, Object> jacgConfig = new LinkedHashMap<>();
         Map<String, List<String>> setConfig = new LinkedHashMap<>();
@@ -432,7 +433,7 @@ public class TemplateControllerTest extends BaseTest {
     void testUpdateDefaultTemplateWithoutModifyingEntryPoint() throws Exception {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("description", "default_template_4er");
-        body.put("direction", "caller");
+        body.put("direction", "4caller");
 
         Map<String, Object> jacgConfig = new LinkedHashMap<>();
         Map<String, Object> mainConfig = new LinkedHashMap<>();

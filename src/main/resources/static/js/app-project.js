@@ -28,13 +28,28 @@ function renderProjectList(projects) {
         return;
     }
 
-    container.innerHTML = projects.map(project => `
-        <div class="project-item ${currentProject && currentProject.projectId === project.projectId ? 'active' : ''}" 
-             onclick="selectProject('${project.projectId}')">
-            <div class="project-name">${project.description || project.projectId}</div>
-            <div class="project-time">${project.createTime}</div>
-        </div>
-    `).join('');
+    // 当前模式的项目排前面；跨模式项目标记为只读
+    const sortedProjects = [...projects].sort((a, b) => {
+        const writableDiff = (isProjectWritable(b) ? 1 : 0) - (isProjectWritable(a) ? 1 : 0);
+        if (writableDiff !== 0) {
+            return writableDiff;
+        }
+        return (b.createTime || '').localeCompare(a.createTime || '');
+    });
+
+    container.innerHTML = sortedProjects.map(project => {
+        const mode = project.mode || 'analysis';
+        const writable = isProjectWritable(project);
+        return `
+        <div class="project-item ${currentProject && currentProject.projectId === project.projectId ? 'active' : ''}"
+             onclick="selectProject('${project.projectId}')"
+             title="${writable ? '当前模式可读写' : '跨模式项目：只读'}">
+            <div class="project-name">${project.description || project.projectId}
+                <span class="text-muted" style="font-size: 0.75em;">[${mode}]</span>
+            </div>
+            <div class="project-time">${project.createTime}${writable ? '' : ' · 只读'}</div>
+        </div>`;
+    }).join('');
 }
 
 /**
@@ -49,6 +64,7 @@ async function selectProject(projectId) {
             showProjectDetail();
             loadTemplates(projectId);
             loadProjects(); // 刷新列表高亮
+            loadNoDbStatus(projectId); // 无主库查询索引状态
         }
     } catch (error) {
         console.error('加载项目详情失败', error);
@@ -67,8 +83,26 @@ function showProjectDetail() {
     document.getElementById('projectTitle').textContent = currentProject.description || '项目详情';
     document.getElementById('detailProjectId').textContent = currentProject.projectId;
     document.getElementById('detailDescription').textContent = currentProject.description || '-';
+    document.getElementById('detailAppName').textContent = currentProject.appName || '-';
     document.getElementById('detailProjectRootDir').textContent = currentProject.projectRootDir || '-';
     document.getElementById('detailCreateTime').textContent = currentProject.createTime;
+    document.getElementById('detailProjectMode').textContent = currentProject.mode || 'analysis';
+
+    // 跨模式项目只读；compat 模式不支持常规分析与模板
+    const writable = isProjectWritable(currentProject);
+    const analysisMode = isAnalysisMode();
+    document.getElementById('projectReadonlyTip').classList.toggle('hidden', writable);
+    ['btnExecuteAnalysis', 'btnCreateTemplate', 'btnExecutionRecords', 'btnCodeGraphQuerySql'].forEach(id => {
+        setDisabledWithTip(document.getElementById(id), !writable || !analysisMode,
+            analysisMode ? READONLY_BUTTON_TIP : '兼容性分析模式不支持该功能');
+    });
+    ['btnEditProject', 'btnDeleteProject', 'btnCopyProject'].forEach(id => {
+        setDisabledWithTip(document.getElementById(id), !writable, READONLY_BUTTON_TIP);
+    });
+    // 模板详情若已打开，同步只读状态
+    if (typeof applyReadonlyToTemplateButtons === 'function') {
+        applyReadonlyToTemplateButtons();
+    }
 }
 
 /**
@@ -82,6 +116,7 @@ function showCreateProjectModal() {
     document.getElementById('createProjectForm').classList.remove('hidden');
     // 清空表单
     document.getElementById('createProjectDescription').value = '';
+    document.getElementById('createAppName').value = '';
     document.getElementById('createProjectRootDir').value = '';
     document.getElementById('createJarPaths').value = '';
     document.getElementById('modalConfirm').onclick = createProject;
@@ -93,12 +128,19 @@ function showCreateProjectModal() {
  */
 async function createProject() {
     const description = document.getElementById('createProjectDescription').value;
+    const appName = document.getElementById('createAppName').value;
     const projectRootDir = document.getElementById('createProjectRootDir').value;
     const jarPathsText = document.getElementById('createJarPaths').value;
     const jarPaths = jarPathsText.split('\n').map(p => p.trim()).filter(p => p);
 
     if (!description || !description.trim()) {
         showToast('项目描述不能为空', 'warning');
+        return;
+    }
+
+    // 验证应用名称只允许字母、数字、下划线（仅在提供时验证，为空时使用后端默认值"jacg"）
+    if (appName && appName.trim() && !/^[a-zA-Z0-9_]+$/.test(appName.trim())) {
+        showToast('应用名称不合法，仅允许使用字母、数字、下划线', 'warning');
         return;
     }
 
@@ -113,6 +155,7 @@ async function createProject() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 description: description,
+                appName: appName ? appName.trim() : null,
                 projectRootDir: projectRootDir || null,
                 javacg2Config: {
                     mainConfig: {},
@@ -255,6 +298,7 @@ async function updateProject() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 description: description,
+                appName: currentProject.appName || '',
                 projectRootDir: projectRootDir || null,
                 javacg2Config: {
                     mainConfig: javacg2Config ? javacg2Config.mainConfig : (currentProject.javacg2Config ? currentProject.javacg2Config.mainConfig : {}),
@@ -297,6 +341,7 @@ async function deleteProject() {
         const result = await response.json();
         if (result.code === 200) {
             currentProject = null;
+            loadNoDbStatus(null);
             document.getElementById('projectDetail').classList.add('hidden');
             document.getElementById('welcomePanel').classList.remove('hidden');
             loadProjects();
@@ -665,6 +710,7 @@ async function batchDeleteSelectedProjects() {
             // 如果当前选中的项目被删除了，回到欢迎页
             if (currentProject && projectIds.includes(currentProject.projectId)) {
                 currentProject = null;
+                loadNoDbStatus(null);
                 document.getElementById('projectDetail').classList.add('hidden');
                 document.getElementById('templateDetail').classList.add('hidden');
                 document.getElementById('welcomePanel').classList.remove('hidden');

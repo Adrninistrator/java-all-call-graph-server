@@ -170,4 +170,40 @@ public class SystemControllerTest extends BaseTest {
                             "期望返回404(记录不存在)或500(打开目录失败)，实际: " + code);
                 });
     }
+
+    /**
+     * 测试启动模式接口（默认 analysis）
+     */
+    @Test
+    @Order(10)
+    void testServerMode() throws Exception {
+        mockMvc.perform(get("/api/v1/system/mode"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.mode").value("analysis"));
+    }
+
+    /**
+     * 测试 MCP 工具列表按模式过滤（analysis 模式不暴露 compat 专用工具）
+     */
+    @Test
+    @Order(11)
+    void testMcpToolsFilteredByAnalysisMode() throws Exception {
+        mockMvc.perform(get("/api/v1/system/mcp-tools"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(result -> {
+                    String body = result.getResponse().getContentAsString();
+                    com.fasterxml.jackson.databind.JsonNode tools = new com.fasterxml.jackson.databind.ObjectMapper()
+                            .readTree(body).path("data").path("tools");
+                    java.util.Set<String> names = new java.util.HashSet<>();
+                    tools.forEach(node -> names.add(node.path("name").asText()));
+                    org.junit.jupiter.api.Assertions.assertTrue(names.contains("execute_analysis"),
+                            "analysis 模式应暴露 execute_analysis");
+                    org.junit.jupiter.api.Assertions.assertFalse(names.contains("compat_gen_analysis_pack"),
+                            "analysis 模式不应暴露 compat_gen_analysis_pack");
+                    org.junit.jupiter.api.Assertions.assertFalse(names.contains("manage_jdk_env_db"),
+                            "analysis 模式不应暴露 manage_jdk_env_db");
+                });
+    }
 }

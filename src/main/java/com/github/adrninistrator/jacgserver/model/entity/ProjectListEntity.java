@@ -64,6 +64,17 @@ public class ProjectListEntity implements Serializable {
          */
         private boolean createdByMcp;
 
+        /**
+         * 应用名称（app.name），项目创建时指定，创建后不允许修改
+         * 决定数据库表的名称后缀
+         */
+        private String appName;
+
+        /**
+         * 项目创建时的执行模式：analysis / compat（存量项目为空时按兼容性产物推断）
+         */
+        private String mode;
+
         public String getProjectId() {
             return projectId;
         }
@@ -110,6 +121,22 @@ public class ProjectListEntity implements Serializable {
 
         public void setCreatedByMcp(boolean createdByMcp) {
             this.createdByMcp = createdByMcp;
+        }
+
+        public String getAppName() {
+            return appName;
+        }
+
+        public void setAppName(String appName) {
+            this.appName = appName;
+        }
+
+        public String getMode() {
+            return mode;
+        }
+
+        public void setMode(String mode) {
+            this.mode = mode;
         }
     }
 }

@@ -2,6 +2,7 @@ package com.github.adrninistrator.jacgserver.service.impl;
 
 
 import com.adrninistrator.jacg.conf.enums.ConfigDbKeyEnum;
+import com.adrninistrator.jacg.conf.enums.ConfigKeyEnum;
 import com.adrninistrator.jacg.conf.enums.OtherConfigFileUseListEnum;
 import com.adrninistrator.jacg.conf.enums.OtherConfigFileUseSetEnum;
 import com.github.adrninistrator.jacgserver.constant.Constants;
@@ -27,6 +28,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+
+import javax.annotation.PostConstruct;
 
 import java.io.File;
 import java.io.IOException;
@@ -54,7 +57,7 @@ public class TemplateServiceImpl implements TemplateService {
 
     private static final Logger logger = LoggerFactory.getLogger(TemplateServiceImpl.class);
 
-    private static final String TEMPLATE_INFO_FILE = "template.json";
+    private static final String TEMPLATE_INFO_FILE = Constants.TEMPLATE_INFO_FILE;
 
     /**
      * 模板写入锁池，防止同一模板并发保存时的 read-modify-write 竞态条件导致配置丢失
@@ -66,6 +69,99 @@ public class TemplateServiceImpl implements TemplateService {
 
     @Autowired
     private ExecuteService executeService;
+
+    // 延迟注入，避免循环依赖；用于跨模式项目只读校验（模板写操作）
+    @org.springframework.context.annotation.Lazy
+    @Autowired
+    private com.github.adrninistrator.jacgserver.service.ProjectService projectService;
+
+    /**
+     * 启动时迁移 legacy 模板的裸 direction（不带 4 前缀的 callee/caller）为 4 前缀
+     * （Constants.DIRECTION_4CALLEE/DIRECTION_4CALLER）。
+     * <p>
+     * 背景：validateAndNormalizeDirection（N1）之前创建的模板，其 template.json 存裸
+     * direction，导致 getDefaultTemplateId/query_default_template_info/execute_default_template
+     * 按 4 前缀比较读不到（v13 §1 死锁），create 又按 description 拦截。方向只让用
+     * 4callee/4caller（不宽容归一化），故在启动时把存量裸 direction 一次性归一重写为 4 前缀修复数据。
+     */
+    @PostConstruct
+    public void migrateLegacyTemplateDirections() {
+        int migrated = 0;
+        try {
+            File confBaseDir = new File(configService.getProjectConfDir());
+            if (!confBaseDir.isDirectory()) {
+                return;
+            }
+            File[] projectDirs = confBaseDir.listFiles(File::isDirectory);
+            if (projectDirs == null) {
+                return;
+            }
+            for (File projectDir : projectDirs) {
+                File templatesDir = new File(projectDir, Constants.TEMPLATES_DIR);
+                if (!templatesDir.isDirectory()) {
+                    continue;
+                }
+                File[] templateDirs = templatesDir.listFiles(File::isDirectory);
+                if (templateDirs == null) {
+                    continue;
+                }
+                for (File templateDir : templateDirs) {
+                    if (migrateLegacyTemplateDirection(new File(templateDir, TEMPLATE_INFO_FILE))) {
+                        migrated++;
+                    }
+                }
+            }
+        } catch (Exception e) {
+            // 迁移失败不阻断启动
+            logger.warn("迁移 legacy 模板 direction 异常（不阻断启动）: {}", e.getMessage(), e);
+        }
+        if (migrated > 0) {
+            logger.info("legacy 模板 direction 迁移完成，共 {} 个（bare -> 4 前缀）", migrated);
+        }
+    }
+
+    /** 迁移单个 template.json 的裸 direction；返回是否发生迁移。已是 4 前缀或其他值不动。 */
+    private boolean migrateLegacyTemplateDirection(File templateInfoFile) {
+        if (!templateInfoFile.exists()) {
+            return false;
+        }
+        try {
+            TemplateInfoEntity info = JsonUtil.fromFile(templateInfoFile, TemplateInfoEntity.class);
+            if (info == null) {
+                return false;
+            }
+            String normalized = normalizeLegacyDirection(info.getDirection());
+            if (normalized == null) {
+                return false;
+            }
+            String old = info.getDirection();
+            info.setDirection(normalized);
+            if (JsonUtil.toFile(templateInfoFile, info)) {
+                logger.info("迁移 legacy 模板 direction: {} -> {}（{}）", old, normalized, templateInfoFile.getAbsolutePath());
+                return true;
+            }
+            return false;
+        } catch (Exception e) {
+            logger.warn("迁移单个模板 direction 失败（跳过）: {}，{}", templateInfoFile.getAbsolutePath(), e.getMessage());
+            return false;
+        }
+    }
+
+    /** 裸 direction -> 4 前缀常量；非裸值返回 null（不迁移）。裸值由常量 substring(1) 派生，不另硬编码。 */
+    private String normalizeLegacyDirection(String direction) {
+        if (direction == null) {
+            return null;
+        }
+        String lower = direction.trim().toLowerCase();
+        // Constants.DIRECTION_4CALLEE="4callee"、DIRECTION_4CALLER="4caller"，substring(1) 即裸值 callee/caller
+        if (lower.equals(Constants.DIRECTION_4CALLEE.substring(1))) {
+            return Constants.DIRECTION_4CALLEE;
+        }
+        if (lower.equals(Constants.DIRECTION_4CALLER.substring(1))) {
+            return Constants.DIRECTION_4CALLER;
+        }
+        return null;
+    }
 
     @Override
     public List<TemplateVO> listTemplates(String projectId) {
@@ -140,6 +236,7 @@ public class TemplateServiceImpl implements TemplateService {
 
     @Override
     public TemplateVO createTemplate(String projectId, TemplateDTO templateDTO) {
+        projectService.assertProjectWritable(projectId);
         // 检查项目是否正在执行
         if (executeService.isProjectExecuting(projectId)) {
             throw new ExecuteException("项目正在执行静态分析，请稍后再试");
@@ -171,13 +268,15 @@ public class TemplateServiceImpl implements TemplateService {
      */
     private TemplateVO doCreateTemplate(String projectId, TemplateDTO templateDTO) {
         boolean isDefaultTemplate = Boolean.TRUE.equals(templateDTO.getDefaultTemplate());
-        String direction = templateDTO.getDirection();
+        // N1：校验并归一化 direction（仅允许 4caller/4callee），与 MCP 层对齐，避免裸 callee/caller 被静默误判为 4callee（方向反转）
+        String direction = validateAndNormalizeDirection(templateDTO.getDirection());
+        templateDTO.setDirection(direction);
 
         // 默认模板使用固定的模板描述与ID
         String templateDesc;
         String templateId;
         if (isDefaultTemplate) {
-            templateDesc = Constants.DIRECTION_CALLEE.equals(direction)
+            templateDesc = Constants.DIRECTION_4CALLEE.equals(direction)
                     ? Constants.DEFAULT_TEMPLATE_DESC_4EE
                     : Constants.DEFAULT_TEMPLATE_DESC_4ER;
             templateId = templateDesc;
@@ -201,13 +300,13 @@ public class TemplateServiceImpl implements TemplateService {
         // 默认模板检查：每个项目每个方向只能有一个默认模板
         if (isDefaultTemplate) {
             if (isDefaultTemplateExists(projectId, direction)) {
-                throw new ConfigException("当前项目已存在" + (Constants.DIRECTION_CALLEE.equals(direction) ? "向上" : "向下") + "默认模板");
+                throw new ConfigException("当前项目已存在" + (Constants.DIRECTION_4CALLEE.equals(direction) ? "向上" : "向下") + "默认模板");
             }
         }
 
         // 默认模板使用占位符作为入口类/方法，跳过非空校验
         if (isDefaultTemplate) {
-            setDefaultTemplateEntryPlaceholder(templateDTO, direction);
+            setDefaultTemplatePlaceholders(templateDTO, direction);
         } else {
             // 非默认模板检查入口类/方法是否为空
             if (!hasEntryPoints(templateDTO.getJacgConfig(), direction)) {
@@ -258,6 +357,19 @@ public class TemplateServiceImpl implements TemplateService {
         JACGConfigDTO projectJacgConfig = ConfigReaderUtil.readJACGConfig(projectDir);
         jacgConfig.setDbConfig(projectJacgConfig.getDbConfig());
 
+        // 强制使用项目的app.name（模板创建后不允许修改app.name）
+        Map<String, Object> jacgMainConfig = jacgConfig.getMainConfig();
+        if (jacgMainConfig == null) {
+            jacgMainConfig = new HashMap<>();
+            jacgConfig.setMainConfig(jacgMainConfig);
+        }
+        // 从项目的配置中读取app.name
+        if (projectJacgConfig != null && projectJacgConfig.getMainConfig() != null
+                && projectJacgConfig.getMainConfig().containsKey(ConfigKeyEnum.CKE_APP_NAME.name())) {
+            jacgMainConfig.put(ConfigKeyEnum.CKE_APP_NAME.name(),
+                    projectJacgConfig.getMainConfig().get(ConfigKeyEnum.CKE_APP_NAME.name()));
+        }
+
         // 生成配置文件（使用库的标准格式）
         ConfigWriterUtil.writeJACGConfig(templateDir, jacgConfig);
 
@@ -280,6 +392,7 @@ public class TemplateServiceImpl implements TemplateService {
 
     @Override
     public void updateTemplate(String projectId, String templateId, TemplateDTO templateDTO) {
+        projectService.assertProjectWritable(projectId);
         // 检查模板是否正在执行
         if (executeService.isTemplateExecuting(templateId)) {
             throw new ExecuteException("模板正在执行调用链生成，请稍后再试");
@@ -294,6 +407,7 @@ public class TemplateServiceImpl implements TemplateService {
 
     @Override
     public void mergeUpdateTemplate(String projectId, String templateId, TemplateDTO templateDTO) {
+        projectService.assertProjectWritable(projectId);
         // 检查模板是否正在执行
         if (executeService.isTemplateExecuting(templateId)) {
             throw new ExecuteException("模板正在执行调用链生成，请稍后再试");
@@ -411,6 +525,9 @@ public class TemplateServiceImpl implements TemplateService {
             throw new ConfigException("读取模板配置失败");
         }
 
+        // N1：校验并归一化 direction（仅允许 4caller/4callee），与 MCP 层对齐（默认模板随后会用 existingInfo 覆盖，此处仅校验入参）
+        templateDTO.setDirection(validateAndNormalizeDirection(templateDTO.getDirection()));
+
         // 检查项目是否正在执行
         if (executeService.isProjectExecuting(existingInfo.getProjectId())) {
             throw new ExecuteException("项目正在执行静态分析，请稍后再试");
@@ -444,6 +561,11 @@ public class TemplateServiceImpl implements TemplateService {
             throw new ConfigException("默认模板的入口类/方法配置不允许修改");
         }
 
+        // 默认模板不允许修改生成调用堆栈的关键字配置，检查并拒绝修改
+        if (isExistingDefaultTemplate && isDefaultTemplateKeywordModified(templateDTO, existingInfo.getDirection())) {
+            throw new ConfigException("默认模板的生成调用堆栈关键字配置不允许修改");
+        }
+
         // 模板不允许修改数据库配置参数，模板使用项目的数据库配置
         // 前端不应发送dbConfig参数，若发送则忽略，后端会自动使用项目的数据库配置覆盖
         if (templateDTO.getJacgConfig() != null) {
@@ -473,6 +595,18 @@ public class TemplateServiceImpl implements TemplateService {
         String projectDir = configService.getProjectConfDir() + File.separator + existingInfo.getProjectId();
         JACGConfigDTO projectJacgConfig = ConfigReaderUtil.readJACGConfig(projectDir);
         jacgConfig.setDbConfig(projectJacgConfig.getDbConfig());
+
+        // 强制使用项目的app.name（模板创建后不允许修改app.name）
+        Map<String, Object> jacgMainConfig = jacgConfig.getMainConfig();
+        if (jacgMainConfig == null) {
+            jacgMainConfig = new HashMap<>();
+            jacgConfig.setMainConfig(jacgMainConfig);
+        }
+        if (projectJacgConfig != null && projectJacgConfig.getMainConfig() != null
+                && projectJacgConfig.getMainConfig().containsKey(ConfigKeyEnum.CKE_APP_NAME.name())) {
+            jacgMainConfig.put(ConfigKeyEnum.CKE_APP_NAME.name(),
+                    projectJacgConfig.getMainConfig().get(ConfigKeyEnum.CKE_APP_NAME.name()));
+        }
 
         // 重新生成配置文件
         ConfigWriterUtil.writeJACGConfig(templateDir, jacgConfig);
@@ -524,6 +658,7 @@ public class TemplateServiceImpl implements TemplateService {
 
     @Override
     public void deleteTemplate(String projectId, String templateId) {
+        projectService.assertProjectWritable(projectId);
         // 检查模板是否正在执行
         if (executeService.isTemplateExecuting(templateId)) {
             throw new ExecuteException("模板正在执行调用链生成，请稍后再试");
@@ -545,11 +680,15 @@ public class TemplateServiceImpl implements TemplateService {
             throw new ConfigException("删除模板目录失败");
         }
 
+        // 清理已删除模板的锁对象，防止内存泄漏
+        templateWriteLocks.remove(templateId);
+
         logger.info("删除模板成功: templateId={}", templateId);
     }
 
     @Override
     public TemplateVO copyTemplate(String projectId, String templateId, String description) {
+        projectService.assertProjectWritable(projectId);
         // 检查模板是否正在执行
         if (executeService.isTemplateExecuting(templateId)) {
             throw new ExecuteException("模板正在执行调用链生成，请稍后再试");
@@ -565,15 +704,51 @@ public class TemplateServiceImpl implements TemplateService {
         TemplateDTO templateDTO = new TemplateDTO();
         templateDTO.setDescription(description != null ? description : sourceTemplate.getDescription() + "-副本");
         templateDTO.setDirection(sourceTemplate.getDirection());
-        templateDTO.setJacgConfig(sourceTemplate.getJacgConfig());
+        // 深拷贝JACG配置，避免修改源模板对象
+        JACGConfigDTO copiedJacgConfig = deepCopyJacgConfig(sourceTemplate.getJacgConfig());
         // 复制模板时清除数据库配置，模板使用项目的数据库配置
-        templateDTO.getJacgConfig().setDbConfig(null);
+        if (copiedJacgConfig != null) {
+            copiedJacgConfig.setDbConfig(null);
+        }
+        templateDTO.setJacgConfig(copiedJacgConfig);
         // 复制模板时不复制默认模板标记
         templateDTO.setDefaultTemplate(false);
 
         return createTemplate(sourceTemplate.getProjectId(), templateDTO);
     }
 
+
+    /**
+     * 深拷贝JACG配置DTO，避免修改源对象
+     */
+    private JACGConfigDTO deepCopyJacgConfig(JACGConfigDTO source) {
+        if (source == null) {
+            return null;
+        }
+        try {
+            String json = JsonUtil.toJson(source);
+            return JsonUtil.fromJson(json, JACGConfigDTO.class);
+        } catch (Exception e) {
+            logger.warn("深拷贝JACG配置失败，使用浅拷贝", e);
+            JACGConfigDTO copy = new JACGConfigDTO();
+            if (source.getMainConfig() != null) {
+                copy.setMainConfig(new java.util.HashMap<>(source.getMainConfig()));
+            }
+            if (source.getDbConfig() != null) {
+                copy.setDbConfig(new java.util.HashMap<>(source.getDbConfig()));
+            }
+            if (source.getListConfig() != null) {
+                copy.setListConfig(new java.util.HashMap<>(source.getListConfig()));
+            }
+            if (source.getSetConfig() != null) {
+                copy.setSetConfig(new java.util.HashMap<>(source.getSetConfig()));
+            }
+            if (source.getElConfig() != null) {
+                copy.setElConfig(new java.util.HashMap<>(source.getElConfig()));
+            }
+            return copy;
+        }
+    }
 
     /**
      * 检查模板描述是否已存在（在同一项目内）
@@ -624,10 +799,11 @@ public class TemplateServiceImpl implements TemplateService {
      * @return true-有配置，false-无配置
      */
     private boolean hasEntryPoints(JACGConfigDTO jacgConfig, String direction) {
+        // 见 validateAndNormalizeDirection：direction 已在入口校验归一化为 4caller/4callee
         if (jacgConfig == null || jacgConfig.getSetConfig() == null) {
             return false;
         }
-        String configKey = "caller".equals(direction) ? OtherConfigFileUseSetEnum.OCFUSE_METHOD_CLASS_4CALLER.name() : OtherConfigFileUseSetEnum.OCFUSE_METHOD_CLASS_4CALLEE.name();
+        String configKey = Constants.DIRECTION_4CALLER.equals(direction) ? OtherConfigFileUseSetEnum.OCFUSE_METHOD_CLASS_4CALLER.name() : OtherConfigFileUseSetEnum.OCFUSE_METHOD_CLASS_4CALLEE.name();
         List<String> entryPoints = jacgConfig.getSetConfig().get(configKey);
         return entryPoints != null && !entryPoints.isEmpty();
     }
@@ -644,13 +820,33 @@ public class TemplateServiceImpl implements TemplateService {
         }
 
         // 根据调用链方向确定关键字配置的key
-        String keywordConfigKey = "caller".equals(direction) ? OtherConfigFileUseListEnum.OCFULE_FIND_STACK_KEYWORD_4ER.name() : OtherConfigFileUseListEnum.OCFULE_FIND_STACK_KEYWORD_4EE.name();
+        String keywordConfigKey = Constants.DIRECTION_4CALLER.equals(direction) ? OtherConfigFileUseListEnum.OCFULE_FIND_STACK_KEYWORD_4ER.name() : OtherConfigFileUseListEnum.OCFULE_FIND_STACK_KEYWORD_4EE.name();
         List<String> keywords = jacgConfig.getListConfig().get(keywordConfigKey);
 
         // 如果配置了关键字，检查是否为空
         if (keywords != null && keywords.isEmpty()) {
             throw new ConfigException("启用生成调用链根据关键字生成堆栈功能时，关键字参数不能为空");
         }
+    }
+
+    /**
+     * 校验并归一化调用链方向（N1）：仅允许 4caller/4callee（Constants.DIRECTION_4CALLER/DIRECTION_4CALLEE），
+     * 与 MCP 层校验对齐；裸 callee/caller 等不带 4 前缀的值一律拒绝（不宽容归一化），
+     * 避免被分支条件 Constants.DIRECTION_4CALLER.equals(direction) 静默误判为 4callee（方向反转）。
+     * 返回小写归一化值，调用方应回写回 DTO/实体。
+     *
+     * @param direction 原始 direction
+     * @return 归一化后的 4caller/4callee
+     */
+    private String validateAndNormalizeDirection(String direction) {
+        if (direction == null) {
+            throw new ConfigException("调用链方向不能为空，可选值：4caller（向下）、4callee（向上）");
+        }
+        String lower = direction.toLowerCase();
+        if (!Constants.DIRECTION_4CALLER.equals(lower) && !Constants.DIRECTION_4CALLEE.equals(lower)) {
+            throw new ConfigException("调用链方向无效: " + direction + "，可选值：4caller（向下）、4callee（向上）");
+        }
+        return lower;
     }
 
     /**
@@ -687,11 +883,31 @@ public class TemplateServiceImpl implements TemplateService {
     }
 
     /**
+     * 判断 Set/List 配置项是否被修改为非占位符值。
+     * 仅当指定键存在、非空、且值不是固定占位符 ${place_holder}（size≠1 或首元素非占位符）时返回 true。
+     *
+     * @param configMap 配置项Map（setConfig 或 listConfig）
+     * @param key       配置项枚举字段名
+     * @return true-已修改为非占位符（不允许），false-未传入或仍为占位符（允许）
+     */
+    private boolean isConfigModifiedToNonPlaceholder(Map<String, List<String>> configMap, String key) {
+        if (configMap == null) {
+            return false;
+        }
+        List<String> values = configMap.get(key);
+        if (values == null || values.isEmpty()) {
+            return false;
+        }
+        return values.size() != 1 || !Constants.DEFAULT_TEMPLATE_ENTRY_PLACEHOLDER.equals(values.get(0));
+    }
+
+    /**
      * 判断默认模板的入口类/方法配置是否被修改
-     * 默认模板的入口类/方法配置使用固定占位符 ${place_holder}，不允许修改为其他值
+     * 默认模板的入口类/方法配置使用固定占位符 ${place_holder}，不允许修改为其他值。
+     * 默认模板向上(OCFUSE_METHOD_CLASS_4CALLEE)与向下(OCFUSE_METHOD_CLASS_4CALLER)两个方向的键均不允许修改，这里同时检查。
      *
      * @param templateDTO 模板DTO
-     * @param direction 调用链方向
+     * @param direction   调用链方向（保留以维持调用签名，修复后不再使用，两个方向均检查）
      * @return true-已修改（不允许），false-未修改（允许）
      */
     private boolean isDefaultTemplateEntryPointModified(TemplateDTO templateDTO, String direction) {
@@ -699,37 +915,63 @@ public class TemplateServiceImpl implements TemplateService {
         if (jacgConfig == null || jacgConfig.getSetConfig() == null) {
             return false;
         }
-        String entryPointsKey = Constants.DIRECTION_CALLER.equals(direction)
-                ? OtherConfigFileUseSetEnum.OCFUSE_METHOD_CLASS_4CALLER.name() : OtherConfigFileUseSetEnum.OCFUSE_METHOD_CLASS_4CALLEE.name();
-        List<String> entryPoints = jacgConfig.getSetConfig().get(entryPointsKey);
-        if (entryPoints == null || entryPoints.isEmpty()) {
-            return false;
-        }
-        // 判断入口类/方法是否不是占位符
-        return entryPoints.size() != 1 || !Constants.DEFAULT_TEMPLATE_ENTRY_PLACEHOLDER.equals(entryPoints.get(0));
+        // 向上 4CALLEE 与向下 4CALLER 两个方向的入口类/方法键都检查，任一被改为非占位符即拒绝
+        return isConfigModifiedToNonPlaceholder(jacgConfig.getSetConfig(), OtherConfigFileUseSetEnum.OCFUSE_METHOD_CLASS_4CALLEE.name())
+                || isConfigModifiedToNonPlaceholder(jacgConfig.getSetConfig(), OtherConfigFileUseSetEnum.OCFUSE_METHOD_CLASS_4CALLER.name());
     }
 
     /**
-     * 为默认模板设置入口类/方法占位符
-     * 默认模板的入口类/方法使用固定占位符 ${place_holder}，执行时由MCP工具指定实际的入口类/方法替换
+     * 判断默认模板的生成调用堆栈关键字配置是否被修改
+     * 默认模板的生成调用堆栈关键字配置使用固定占位符 ${place_holder}，不允许修改为其他值。
+     * 默认模板向上(OCFULE_FIND_STACK_KEYWORD_4EE)与向下(OCFULE_FIND_STACK_KEYWORD_4ER)两个方向的键均不允许修改，这里同时检查。
+     *
+     * @param templateDTO 模板DTO
+     * @param direction   调用链方向（保留以维持调用签名，修复后不再使用，两个方向均检查）
+     * @return true-已修改（不允许），false-未修改（允许）
+     */
+    private boolean isDefaultTemplateKeywordModified(TemplateDTO templateDTO, String direction) {
+        JACGConfigDTO jacgConfig = templateDTO.getJacgConfig();
+        if (jacgConfig == null || jacgConfig.getListConfig() == null) {
+            return false;
+        }
+        // 向上 4EE 与向下 4ER 两个方向的关键字键都检查，任一被改为非占位符即拒绝
+        return isConfigModifiedToNonPlaceholder(jacgConfig.getListConfig(), OtherConfigFileUseListEnum.OCFULE_FIND_STACK_KEYWORD_4EE.name())
+                || isConfigModifiedToNonPlaceholder(jacgConfig.getListConfig(), OtherConfigFileUseListEnum.OCFULE_FIND_STACK_KEYWORD_4ER.name());
+    }
+
+    /**
+     * 为默认模板设置占位符（入口类/方法 + 生成调用堆栈的关键字）
+     * 使用固定占位符 ${place_holder}，执行时由MCP工具指定实际的入口类/方法和关键字替换
      *
      * @param templateDTO 模板DTO
      * @param direction 调用链方向
      */
-    private void setDefaultTemplateEntryPlaceholder(TemplateDTO templateDTO, String direction) {
+    private void setDefaultTemplatePlaceholders(TemplateDTO templateDTO, String direction) {
         JACGConfigDTO jacgConfig = templateDTO.getJacgConfig();
         if (jacgConfig == null) {
             jacgConfig = new JACGConfigDTO();
             templateDTO.setJacgConfig(jacgConfig);
         }
+
+        List<String> placeholderList = new ArrayList<>();
+        placeholderList.add(Constants.DEFAULT_TEMPLATE_ENTRY_PLACEHOLDER);
+
+        // 入口类/方法占位符
         if (jacgConfig.getSetConfig() == null) {
             jacgConfig.setSetConfig(new java.util.HashMap<>());
         }
-        String entryPointsKey = Constants.DIRECTION_CALLER.equals(direction)
+        String entryPointsKey = Constants.DIRECTION_4CALLER.equals(direction)
                 ? OtherConfigFileUseSetEnum.OCFUSE_METHOD_CLASS_4CALLER.name() : OtherConfigFileUseSetEnum.OCFUSE_METHOD_CLASS_4CALLEE.name();
-        List<String> placeholderList = new ArrayList<>();
-        placeholderList.add(Constants.DEFAULT_TEMPLATE_ENTRY_PLACEHOLDER);
         jacgConfig.getSetConfig().put(entryPointsKey, placeholderList);
+
+        // 生成调用堆栈的关键字占位符
+        if (jacgConfig.getListConfig() == null) {
+            jacgConfig.setListConfig(new java.util.HashMap<>());
+        }
+        String keywordKey = Constants.DIRECTION_4CALLER.equals(direction)
+                ? OtherConfigFileUseListEnum.OCFULE_FIND_STACK_KEYWORD_4ER.name()
+                : OtherConfigFileUseListEnum.OCFULE_FIND_STACK_KEYWORD_4EE.name();
+        jacgConfig.getListConfig().put(keywordKey, placeholderList);
     }
 
     /**

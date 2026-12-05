@@ -9,7 +9,7 @@ import org.springframework.context.annotation.Configuration;
  * 1. HTTP+SSE 传输：SSE 端点 /mcp/sse（GET）+ 消息端点 /mcp/message（POST）
  * 2. Streamable HTTP 传输：统一端点 /mcp/sse（POST），响应直接在 HTTP 响应中返回
  *
- * 协议版本：2024-11-05
+ * 协议版本：2025-03-26（以 PROTOCOL_VERSION 常量为准）
  *
  * @author adrninistrator
  * @since 1.0.0
@@ -30,7 +30,7 @@ public class McpConfig {
     /**
      * MCP 协议版本
      */
-    public static final String PROTOCOL_VERSION = "2024-11-05";
+    public static final String PROTOCOL_VERSION = "2025-03-26";
 
     /**
      * MCP Server 名称

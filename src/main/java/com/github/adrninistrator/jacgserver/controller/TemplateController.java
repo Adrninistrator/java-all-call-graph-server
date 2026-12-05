@@ -1,5 +1,8 @@
 package com.github.adrninistrator.jacgserver.controller;
 
+import com.github.adrninistrator.jacgserver.config.ServerModeService;
+import com.github.adrninistrator.jacgserver.constant.ErrorCode;
+import com.github.adrninistrator.jacgserver.enums.ServerModeEnum;
 import com.github.adrninistrator.jacgserver.model.dto.TemplateDTO;
 import com.github.adrninistrator.jacgserver.model.vo.ResponseResult;
 import com.github.adrninistrator.jacgserver.model.vo.TemplateVO;
@@ -21,6 +24,9 @@ import java.util.Map;
 
 /**
  * 模板管理控制器
+ * <p>
+ * 模板为常规分析能力：写操作仅 analysis 模式可用；compat 模式返回不支持。
+ * list/get 保留只读，便于页面展示（按钮由前端禁用）。
  *
  * @author adrninistrator
  * @since 1.0.0
@@ -31,6 +37,9 @@ public class TemplateController {
 
     @Autowired
     private TemplateService templateService;
+
+    @Autowired
+    private ServerModeService serverModeService;
 
     /**
      * 获取模板列表
@@ -57,6 +66,10 @@ public class TemplateController {
      */
     @PostMapping("/projects/{projectId}/templates")
     public ResponseResult createTemplate(@PathVariable String projectId, @RequestBody TemplateDTO templateDTO) {
+        ResponseResult modeError = checkAnalysisMode();
+        if (modeError != null) {
+            return modeError;
+        }
         TemplateVO template = templateService.createTemplate(projectId, templateDTO);
         return ResponseUtil.success(template);
     }
@@ -66,6 +79,10 @@ public class TemplateController {
      */
     @PutMapping("/projects/{projectId}/templates/{templateId}")
     public ResponseResult updateTemplate(@PathVariable String projectId, @PathVariable String templateId, @RequestBody TemplateDTO templateDTO) {
+        ResponseResult modeError = checkAnalysisMode();
+        if (modeError != null) {
+            return modeError;
+        }
         templateService.updateTemplate(projectId, templateId, templateDTO);
         return ResponseUtil.success();
     }
@@ -75,6 +92,10 @@ public class TemplateController {
      */
     @DeleteMapping("/projects/{projectId}/templates/{templateId}")
     public ResponseResult deleteTemplate(@PathVariable String projectId, @PathVariable String templateId) {
+        ResponseResult modeError = checkAnalysisMode();
+        if (modeError != null) {
+            return modeError;
+        }
         templateService.deleteTemplate(projectId, templateId);
         return ResponseUtil.success();
     }
@@ -84,8 +105,23 @@ public class TemplateController {
      */
     @PostMapping("/projects/{projectId}/templates/{templateId}/copy")
     public ResponseResult copyTemplate(@PathVariable String projectId, @PathVariable String templateId, @RequestBody Map<String, String> request) {
+        ResponseResult modeError = checkAnalysisMode();
+        if (modeError != null) {
+            return modeError;
+        }
         String description = request.get("description");
         TemplateVO template = templateService.copyTemplate(projectId, templateId, description);
         return ResponseUtil.success(template);
+    }
+
+    /**
+     * 模板写操作仅 analysis 模式可用；compat 模式返回不支持。
+     */
+    private ResponseResult checkAnalysisMode() {
+        if (serverModeService.getMode() != ServerModeEnum.ANALYSIS) {
+            return ResponseUtil.error(ErrorCode.BAD_REQUEST,
+                    "模板功能仅在 analysis 模式可用；当前 server.mode=" + serverModeService.getModeValue());
+        }
+        return null;
     }
 }

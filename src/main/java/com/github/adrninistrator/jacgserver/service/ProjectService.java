@@ -1,5 +1,6 @@
 package com.github.adrninistrator.jacgserver.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.github.adrninistrator.jacgserver.model.dto.ProjectDTO;
 import com.github.adrninistrator.jacgserver.model.vo.ProjectVO;
 
@@ -44,6 +45,14 @@ public interface ProjectService {
      * @param projectDTO 项目信息
      */
     void updateProject(String projectId, ProjectDTO projectDTO);
+
+    /**
+     * 合并方式更新项目配置参数（读取→合并→写入在同一锁内完成，避免并发竞态导致配置丢失）
+     *
+     * @param projectId 项目ID
+     * @param arguments 包含增量配置参数的JsonNode
+     */
+    void updateProjectMerge(String projectId, JsonNode arguments);
 
     /**
      * 删除项目
@@ -100,4 +109,25 @@ public interface ProjectService {
      * @return true-存在，false-不存在
      */
     boolean projectExists(String projectId);
+
+    /**
+     * 获取项目执行模式（analysis/compat）
+     * 项目创建时记录；存量项目按兼容性产物推断
+     */
+    String getProjectMode(String projectId);
+
+    /**
+     * 校验项目在当前服务模式下可写（跨模式项目只读）
+     *
+     * @throws com.github.adrninistrator.jacgserver.exception.ConfigException 模式不一致时
+     */
+    void assertProjectWritable(String projectId);
+
+    /**
+     * 判断项目是否在project.json注册记录中（与项目目录是否存在无关，目录丢失的残留记录也返回true）
+     *
+     * @param projectId 项目ID
+     * @return true-在注册记录中，false-不在
+     */
+    boolean projectInList(String projectId);
 }

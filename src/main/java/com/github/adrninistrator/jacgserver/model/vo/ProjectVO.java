@@ -46,6 +46,17 @@ public class ProjectVO implements Serializable {
     private boolean createdByMcp;
 
     /**
+     * 应用名称（app.name），项目创建时指定，创建后不允许修改
+     * 决定数据库表的名称后缀
+     */
+    private String appName;
+
+    /**
+     * 项目执行模式：analysis / compat（与当前 server.mode 不一致时项目只读）
+     */
+    private String mode;
+
+    /**
      * javacg2配置
      */
     private JavaCG2ConfigDTO javacg2Config;
@@ -117,5 +128,21 @@ public class ProjectVO implements Serializable {
 
     public void setCreatedByMcp(boolean createdByMcp) {
         this.createdByMcp = createdByMcp;
+    }
+
+    public String getAppName() {
+        return appName;
+    }
+
+    public void setAppName(String appName) {
+        this.appName = appName;
+    }
+
+    public String getMode() {
+        return mode;
+    }
+
+    public void setMode(String mode) {
+        this.mode = mode;
     }
 }

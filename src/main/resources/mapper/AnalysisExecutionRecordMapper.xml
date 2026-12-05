@@ -109,4 +109,13 @@
         LIMIT 1
     </select>
 
+    <select id="selectLatestByProjectId" resultMap="BaseResultMap">
+        SELECT
+        <include refid="Base_Column_List"/>
+        FROM analysis_execution_record
+        WHERE project_id = #{projectId}
+        ORDER BY start_time DESC
+        LIMIT 1
+    </select>
+
 </mapper>

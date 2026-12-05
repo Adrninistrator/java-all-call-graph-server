@@ -1,6 +1,7 @@
 package com.github.adrninistrator.jacgserver.service.impl;
 
 import com.adrninistrator.jacg.common.enums.OutputDetailEnum;
+import com.adrninistrator.jacg.conf.enums.ConfigCompatKeyEnum;
 import com.adrninistrator.jacg.conf.enums.ConfigDbKeyEnum;
 import com.adrninistrator.jacg.conf.enums.ConfigKeyEnum;
 import com.adrninistrator.jacg.conf.enums.OtherConfigFileUseListEnum;
@@ -130,8 +131,8 @@ public class ConfigServiceImpl implements ConfigService {
             config.setDescription(Arrays.asList(configKey.getDescriptions()));
             // 设置配置文件名称
             config.setFileName(configKey.getFileName());
-            // OUTPUT_ROOT_PATH禁止编辑
-            config.setEditable(configKey != JavaCG2ConfigKeyEnum.CKE_OUTPUT_ROOT_PATH);
+            // JavaCG2所有主配置参数均允许编辑（与JACG保持一致）
+            config.setEditable(true);
 
             // 标记关键必填配置（展示在外层界面）
             config.setRequired(isJavaCG2RequiredConfig(configKey));
@@ -264,6 +265,9 @@ public class ConfigServiceImpl implements ConfigService {
             }
             config.setEditable(editable);
 
+            // 设置参数值是否不能为空（底层枚举的notBlank属性）
+            config.setNotBlank(configKey.isNotBlank());
+
             // 标记关键必填配置（展示在外层界面）
             config.setRequired(isJacgRequiredConfig(configKey));
 
@@ -273,6 +277,24 @@ public class ConfigServiceImpl implements ConfigService {
             // 设置Integer类型参数的范围限制
             setIntegerRange(config);
 
+            mainConfig.add(config);
+        }
+
+        // 兼容性检查配置（独立文件 _jacg_config/compat.properties，2026-11-06 拆分）
+        // 仍放在 mainConfig 列表中返回，通过 fileName 区分；项目与模板场景都允许查看/修改
+        for (ConfigCompatKeyEnum configKey : ConfigCompatKeyEnum.values()) {
+            ConfigItemVO config = new ConfigItemVO();
+            config.setKey(configKey.name());
+            config.setName(configKey.getKey());
+            config.setType(configKey.getType().getSimpleName());
+            config.setDefaultValue(configKey.getDefaultValue());
+            config.setDescription(Arrays.asList(configKey.getDescriptions()));
+            config.setFileName(configKey.getFileName());
+            config.setEditable(true);
+            config.setNotBlank(configKey.isNotBlank());
+            config.setRequired(false);
+            // 设置Integer类型参数的范围限制
+            setIntegerRange(config);
             mainConfig.add(config);
         }
         jacgDefs.setMainConfig(mainConfig);
@@ -295,6 +317,9 @@ public class ConfigServiceImpl implements ConfigService {
             config.setFileName(configKey.getFileName());
             // 模板场景下，数据库配置不允许人工编辑（自动使用项目的数据库配置）
             config.setEditable(scene != ConfigSceneEnum.TEMPLATE);
+
+            // 设置参数值是否不能为空（底层枚举的notBlank属性）
+            config.setNotBlank(configKey.isNotBlank());
 
             // 标记关键必填配置（展示在外层界面）
             config.setRequired(isDbRequiredConfig(configKey));
@@ -400,12 +425,12 @@ public class ConfigServiceImpl implements ConfigService {
      * 判断JACG主配置项是否可编辑
      */
     private boolean isJacgMainConfigEditable(ConfigKeyEnum configKey) {
-        // OUTPUT_ROOT_PATH等禁止编辑
-        return configKey != ConfigKeyEnum.CKE_OUTPUT_ROOT_PATH
-                && configKey != ConfigKeyEnum.CKE_OUTPUT_DIR_FLAG
-                && configKey != ConfigKeyEnum.CKE_OUTPUT_DIR_NAME
-                && configKey != ConfigKeyEnum.CKE_CALL_GRAPH_WRITE_TO_FILE
-                && configKey != ConfigKeyEnum.CKE_CALL_GRAPH_RETURN_IN_MEMORY;
+        // 以下参数前端不允许修改，MCP查询时返回readOnly：
+        // CKE_CALL_GRAPH_WRITE_TO_FILE、CKE_CALL_GRAPH_RETURN_IN_MEMORY、CKE_APP_NAME
+        // CKE_OUTPUT_ROOT_PATH、CKE_OUTPUT_DIR_FLAG、CKE_OUTPUT_DIR_NAME 前端与MCP都允许修改
+        return configKey != ConfigKeyEnum.CKE_CALL_GRAPH_WRITE_TO_FILE
+                && configKey != ConfigKeyEnum.CKE_CALL_GRAPH_RETURN_IN_MEMORY
+                && configKey != ConfigKeyEnum.CKE_APP_NAME;
     }
 
     /**
@@ -804,9 +829,9 @@ public class ConfigServiceImpl implements ConfigService {
     @Override
     public Map<String, Object> getEntryPointConfigDetail(String direction) {
         // 根据方向选择对应的枚举
-        // caller=向下调用链，callee=向上调用链
+        // 4caller=向下调用链，4callee=向上调用链
         OtherConfigFileUseSetEnum setEnum;
-        if ("callee".equals(direction)) {
+        if (Constants.DIRECTION_4CALLEE.equals(direction)) {
             // 向上调用链
             setEnum = OtherConfigFileUseSetEnum.OCFUSE_METHOD_CLASS_4CALLEE;
  } else {
@@ -824,9 +849,9 @@ public class ConfigServiceImpl implements ConfigService {
     @Override
     public Map<String, Object> getFindStackKeywordConfigDetail(String direction) {
         // 根据方向选择对应的枚举
-        // caller=向下调用链=查找被调用者=4ER，callee=向上调用链=查找调用者=4EE
+        // 4caller=向下调用链=查找被调用者=4ER，4callee=向上调用链=查找调用者=4EE
         OtherConfigFileUseListEnum listEnum;
-        if ("caller".equals(direction)) {
+        if (Constants.DIRECTION_4CALLER.equals(direction)) {
             // 向下调用链：查找被调用者
             listEnum = OtherConfigFileUseListEnum.OCFULE_FIND_STACK_KEYWORD_4ER;
         } else {
@@ -863,7 +888,8 @@ public class ConfigServiceImpl implements ConfigService {
 
     @Override
     public String findTemplateDir(String templateId, String projectId) {
-        if (templateId == null || templateId.trim().isEmpty()) {
+        // 防路径穿越：templateId/projectId 直接拼入路径，含 ../ 等非法段一律视为不存在
+        if (!com.github.adrninistrator.jacgserver.util.FileUtil.isSafePathSegment(templateId)) {
             return null;
         }
 
@@ -871,6 +897,9 @@ public class ConfigServiceImpl implements ConfigService {
 
         // 若指定了projectId，直接在对应项目目录下查找模板
         if (projectId != null && !projectId.trim().isEmpty()) {
+            if (!com.github.adrninistrator.jacgserver.util.FileUtil.isSafePathSegment(projectId)) {
+                return null;
+            }
             File templateDir = new File(new File(new File(projectConfDir, projectId), Constants.TEMPLATES_DIR), templateId);
             if (templateDir.exists() && templateDir.isDirectory()) {
                 return templateDir.getAbsolutePath();

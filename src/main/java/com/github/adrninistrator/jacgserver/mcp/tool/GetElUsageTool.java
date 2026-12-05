@@ -3,7 +3,11 @@ package com.github.adrninistrator.jacgserver.mcp.tool;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.github.adrninistrator.jacgserver.constant.Constants;
+import com.github.adrninistrator.jacgserver.enums.McpParamEnum;
 import com.github.adrninistrator.jacgserver.enums.McpToolEnum;
+import com.github.adrninistrator.jacgserver.mcp.McpMessages;
+import com.github.adrninistrator.jacgserver.mcp.McpResultFields;
 import com.github.adrninistrator.jacgserver.mcp.McpToolDefinition;
 import com.github.adrninistrator.jacgserver.mcp.McpToolHandler;
 import com.github.adrninistrator.jacgserver.mcp.McpToolHelper;
@@ -36,53 +40,67 @@ public class GetElUsageTool implements McpToolHandler {
     public McpToolDefinition getDefinition() {
         return new McpToolDefinition(McpToolEnum.GET_EL_USAGE,
                 "获取EL表达式使用说明文件内容。" +
-                "支持获取三种类型的EL表达式说明：" +
-                "common（EL表达式通用说明）、" +
-                "javacg2（JavaCG2表达式说明）、" +
-                "jacg（JACG表达式说明），" +
-                "通过type参数指定类型。")
-                .addProperty("type", "string", "说明类型，可选值：common（EL表达式通用说明，默认）、javacg2（JavaCG2表达式说明）、jacg（JACG表达式说明）", false);
+                "支持获取三种类型的EL表达式说明：common（EL表达式通用说明）、javacg2（JavaCG2表达式说明）、jacg（JACG表达式说明），通过type参数指定类型。" +
+                "支持language参数（zh/en，默认zh）；英文版暂未提供时回退中文并在note字段提示。")
+                .addProperty(McpParamEnum.TYPE, "string", "说明类型，可选值：common（EL表达式通用说明，默认）、javacg2（JavaCG2表达式说明）、jacg（JACG表达式说明）", false)
+                .addProperty(McpParamEnum.LANGUAGE, "string", "返回语言，可选值：zh（中文，默认）、en（英文，暂未提供时回退中文）", false);
     }
 
     @Override
     public JsonNode handle(JsonNode arguments) {
-        String typeValue = arguments.has("type") ? arguments.get("type").asText("") : "";
-        String type = typeValue.isEmpty() ? "common" : typeValue;
+        String typeValue = McpToolHelper.getStringArg(arguments, McpParamEnum.TYPE);
+        String type = (typeValue == null) ? Constants.EL_TYPE_COMMON : typeValue.toLowerCase();
+
+        // language 参数（zh/en，默认zh），与 get_usage_guide/get_config_guide 保持一致
+        String language = McpToolHelper.getStringArg(arguments, McpParamEnum.LANGUAGE);
+        if (language == null) {
+            language = "zh";
+        } else {
+            language = language.toLowerCase();
+            if (!"zh".equals(language) && !"en".equals(language)) {
+                return McpToolHelper.createOperationFailResult(McpMessages.unsupportedLanguage(language, "en".equalsIgnoreCase(language)));
+            }
+        }
 
         try {
             String content;
             switch (type) {
-                case "common":
+                case Constants.EL_TYPE_COMMON:
                     // EL表达式通用说明，由于classpath中两个jar包都包含同名资源文件 _el_example/el_usage.md，任意使用一个
-                    content = configService.getElUsageContent("jacg");
+                    content = configService.getElUsageContent(Constants.EL_TYPE_JACG);
                     break;
-                case "javacg2":
+                case Constants.EL_TYPE_JAVACG2:
                     // JavaCG2表达式说明
-                    content = configService.getElUsageComponentContent("javacg2");
+                    content = configService.getElUsageComponentContent(Constants.EL_TYPE_JAVACG2);
                     break;
-                case "jacg":
+                case Constants.EL_TYPE_JACG:
                     // JACG表达式说明
-                    content = configService.getElUsageComponentContent("jacg");
+                    content = configService.getElUsageComponentContent(Constants.EL_TYPE_JACG);
                     break;
                 default:
-                    return McpToolHelper.createOperationFailResult("不支持的type参数值: " + type + "，可选值：common、javacg2、jacg");
+                    return McpToolHelper.createOperationFailResult(McpMessages.unsupportedType(type, "en".equalsIgnoreCase(language)));
             }
 
             if (content == null) {
-                return McpToolHelper.createOperationFailResult("未找到EL表达式使用说明文件: " + type);
+                return McpToolHelper.createOperationFailResult(McpMessages.elUsageNotFound(type, "en".equalsIgnoreCase(language)));
             }
 
             ObjectNode data = objectMapper.createObjectNode();
-            data.put("type", type);
-            data.put("content", content);
+            data.put(McpResultFields.TYPE, type);
+            data.put(McpResultFields.LANGUAGE, language);
+            if ("en".equals(language)) {
+                // EL 说明文件暂无英文版，回退中文并提示
+                data.put(McpResultFields.NOTE, McpMessages.EL_EN_FALLBACK_NOTE_EN);
+            }
+            data.put(McpResultFields.CONTENT, content);
 
             ObjectNode response = objectMapper.createObjectNode();
-            response.put("success", true);
-            response.set("data", data);
+            response.put(McpResultFields.SUCCESS, true);
+            response.set(McpResultFields.DATA, data);
 
             return McpToolHelper.createJsonResult(response);
         } catch (Exception e) {
-            return McpToolHelper.createErrorResult(e.getMessage());
+            return McpToolHelper.createErrorResult(McpToolHelper.message(e));
         }
     }
 }

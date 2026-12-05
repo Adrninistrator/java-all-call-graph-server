@@ -101,7 +101,7 @@ public interface ConfigService {
     /**
      * 根据方向获取入口类/方法配置参数的详细信息
      *
-     * @param direction 调用链方向（caller-向下/callee-向上）
+     * @param direction 调用链方向（4caller-向下/4callee-向上）
      * @return 包含 paramName、fileName、descriptions 的Map
      */
     Map<String, Object> getEntryPointConfigDetail(String direction);
@@ -109,7 +109,7 @@ public interface ConfigService {
     /**
      * 根据方向获取关键字配置参数的详细信息
      *
-     * @param direction 调用链方向（caller-向下/callee-向上）
+     * @param direction 调用链方向（4caller-向下/4callee-向上）
      * @return 包含 paramName、fileName、descriptions 的Map
      */
     Map<String, Object> getFindStackKeywordConfigDetail(String direction);

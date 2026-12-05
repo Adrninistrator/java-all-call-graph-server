@@ -1,18 +1,25 @@
 package com.github.adrninistrator.jacgserver.service.impl;
 
+import com.adrninistrator.jacg.common.enums.InputDirEnum;
 import com.adrninistrator.jacg.conf.enums.ConfigDbKeyEnum;
+import com.adrninistrator.jacg.conf.enums.ConfigKeyEnum;
 import com.adrninistrator.javacg2.conf.enums.JavaCG2OtherConfigFileUseListEnum;
+import com.github.adrninistrator.jacgserver.config.ServerModeService;
 import com.github.adrninistrator.jacgserver.constant.Constants;
 import com.github.adrninistrator.jacgserver.exception.ConfigException;
 import com.github.adrninistrator.jacgserver.exception.ExecuteException;
 import com.github.adrninistrator.jacgserver.exception.ProjectNotFoundException;
+import com.github.adrninistrator.jacgserver.mcp.McpResultFields;
+import com.github.adrninistrator.jacgserver.mcp.tool.SaveProjectConfigTool;
 import com.github.adrninistrator.jacgserver.model.dto.JACGConfigDTO;
 import com.github.adrninistrator.jacgserver.model.dto.JavaCG2ConfigDTO;
 import com.github.adrninistrator.jacgserver.model.dto.ProjectDTO;
 import com.github.adrninistrator.jacgserver.model.entity.ProjectListEntity;
 import com.github.adrninistrator.jacgserver.model.vo.ProjectVO;
+import com.github.adrninistrator.jacgserver.service.CompatService;
 import com.github.adrninistrator.jacgserver.service.ConfigService;
 import com.github.adrninistrator.jacgserver.service.ExecuteService;
+import com.github.adrninistrator.jacgserver.service.MetadataService;
 import com.github.adrninistrator.jacgserver.service.ProjectService;
 import com.github.adrninistrator.jacgserver.util.ConfigReaderUtil;
 import com.github.adrninistrator.jacgserver.util.ConfigWriterUtil;
@@ -28,6 +35,7 @@ import org.springframework.stereotype.Service;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -35,6 +43,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * 项目管理服务实现类
@@ -52,14 +61,32 @@ public class ProjectServiceImpl implements ProjectService {
 
     /**
      * 项目写入锁池，防止同一项目并发保存时的 read-modify-write 竞态条件导致配置丢失
+     * 也用于保护 project.json 的全局读写操作（创建/删除项目时的 read-modify-write）
      */
     private final java.util.concurrent.ConcurrentHashMap<String, Object> projectWriteLocks = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * project.json 全局写入锁，保护项目列表文件的创建/删除操作
+     * 与 projectWriteLocks 不同，这是一个全局锁，保护 project.json 的全局 read-modify-write
+     */
+    private final Object projectListWriteLock = new Object();
 
     @Autowired
     private ConfigService configService;
 
     @Autowired
     private ExecuteService executeService;
+
+    @Autowired
+    private MetadataService metadataService;
+
+    @Autowired
+    private ServerModeService serverModeService;
+
+    // 延迟注入：CompatService 依赖 ProjectService，避免循环依赖；仅用于删除项目时清理无主库解析产物
+    @org.springframework.context.annotation.Lazy
+    @Autowired
+    private CompatService compatService;
 
     @Override
     public List<ProjectVO> listProjects() {
@@ -84,6 +111,9 @@ public class ProjectServiceImpl implements ProjectService {
                 projectVO.setCreateTime(item.getCreateTime());
                 projectVO.setUpdateTime(item.getUpdateTime());
                 projectVO.setCreatedByMcp(item.isCreatedByMcp());
+                projectVO.setAppName(item.getAppName() != null && !item.getAppName().trim().isEmpty()
+                    ? item.getAppName() : Constants.APP_NAME_DEFAULT_VALUE);
+            projectVO.setMode(resolveProjectMode(item.getProjectId(), item.getMode()));
             projectVOList.add(projectVO);
         }
 
@@ -115,6 +145,9 @@ public class ProjectServiceImpl implements ProjectService {
                     projectVO.setCreateTime(item.getCreateTime());
                     projectVO.setUpdateTime(item.getUpdateTime());
                     projectVO.setCreatedByMcp(item.isCreatedByMcp());
+                    projectVO.setAppName(item.getAppName() != null && !item.getAppName().trim().isEmpty()
+                        ? item.getAppName() : Constants.APP_NAME_DEFAULT_VALUE);
+                    projectVO.setMode(resolveProjectMode(item.getProjectId(), item.getMode()));
                     break;
                 }
             }
@@ -132,26 +165,37 @@ public class ProjectServiceImpl implements ProjectService {
 
     @Override
     public ProjectVO createProject(ProjectDTO projectDTO) {
-        // 检查项目描述是否为空
-        if (projectDTO.getDescription() == null || projectDTO.getDescription().trim().isEmpty()) {
-            throw new ConfigException("项目描述不能为空");
-        }
+        // 对project.json的全局操作加锁，防止并发创建导致描述重复或丢失更新
+        synchronized (projectListWriteLock) {
+            // 检查项目描述是否为空
+            if (projectDTO.getDescription() == null || projectDTO.getDescription().trim().isEmpty()) {
+                throw new ConfigException("项目描述不能为空");
+            }
 
-        // 最早阶段生成项目ID，用于日志目录
-        String projectId = IdGenerator.generateId();
+            // 检查app.name是否为空，为空时使用默认值
+            if (projectDTO.getAppName() == null || projectDTO.getAppName().trim().isEmpty()) {
+                projectDTO.setAppName(Constants.APP_NAME_DEFAULT_VALUE);
+            }
 
-        // 创建动态日志Appender，使库日志写入项目对应的日志目录
-        String logId = projectId + "_project_create";
-        String logFilePath = Constants.LOG_DIR + File.separator + projectId + File.separator + "project_create.log";
-        ExecutionLoggerManager.createLogger(logId, logFilePath);
+            // 检查app.name是否合法
+            validateAppName(projectDTO.getAppName().trim());
 
-        // 设置动态日志上下文
-        MDCUtil.setProjectCreateMDC(projectId);
-        try {
-            return doCreateProject(projectId, projectDTO);
-        } finally {
-            MDCUtil.clearMDC();
-            ExecutionLoggerManager.removeLogger(logId);
+            // 最早阶段生成项目ID，用于日志目录
+            String projectId = IdGenerator.generateId();
+
+            // 创建动态日志Appender，使库日志写入项目对应的日志目录
+            String logId = projectId + "_project_create";
+            String logFilePath = Constants.LOG_DIR + File.separator + projectId + File.separator + "project_create.log";
+            ExecutionLoggerManager.createLogger(logId, logFilePath);
+
+            // 设置动态日志上下文
+            MDCUtil.setProjectCreateMDC(projectId);
+            try {
+                return doCreateProject(projectId, projectDTO);
+            } finally {
+                MDCUtil.clearMDC();
+                ExecutionLoggerManager.removeLogger(logId);
+            }
         }
     }
 
@@ -179,6 +223,12 @@ public class ProjectServiceImpl implements ProjectService {
             throw new ConfigException("Jar/Class文件路径不能为空");
         }
 
+        // 创建项目时使用DTO中指定的appName（已在createProject中验证）
+        String appName = projectDTO.getAppName().trim();
+
+        // 强制使用appName设置到JACG配置的CKE_APP_NAME中，防止修改
+        forceAppNameInJacgConfig(projectDTO, appName);
+
         String currentTime = IdGenerator.getCurrentTime();
 
         // 创建项目目录
@@ -203,7 +253,7 @@ public class ProjectServiceImpl implements ProjectService {
 
         // 更新项目列表
         boolean createdByMcp = projectDTO.getCreatedByMcp() != null && projectDTO.getCreatedByMcp();
-        updateProjectList(projectId, projectDTO.getDescription(), canonicalProjectRootDir, currentTime, currentTime, false, createdByMcp);
+        updateProjectList(projectId, projectDTO.getDescription(), canonicalProjectRootDir, currentTime, currentTime, false, createdByMcp, appName);
 
         ProjectVO projectVO = new ProjectVO();
         projectVO.setProjectId(projectId);
@@ -212,6 +262,7 @@ public class ProjectServiceImpl implements ProjectService {
         projectVO.setCreateTime(currentTime);
         projectVO.setUpdateTime(currentTime);
         projectVO.setCreatedByMcp(createdByMcp);
+        projectVO.setAppName(appName);
         projectVO.setJavacg2Config(projectDTO.getJavacg2Config());
         projectVO.setJacgConfig(projectDTO.getJacgConfig());
 
@@ -220,7 +271,70 @@ public class ProjectServiceImpl implements ProjectService {
     }
 
     @Override
+    public String getProjectMode(String projectId) {
+        File projectDir = new File(configService.getProjectConfDir(), projectId);
+        if (!projectDir.isDirectory()) {
+            throw new ProjectNotFoundException("项目不存在: " + projectId);
+        }
+        String projectJsonPath = configService.getProjectConfDir() + File.separator + Constants.PROJECT_JSON_FILE;
+        ProjectListEntity projectListEntity = JsonUtil.fromFile(new File(projectJsonPath), ProjectListEntity.class);
+        if (projectListEntity != null && projectListEntity.getProjects() != null) {
+            for (ProjectListEntity.ProjectListItem item : projectListEntity.getProjects()) {
+                if (projectId.equals(item.getProjectId())) {
+                    return resolveProjectMode(projectId, item.getMode());
+                }
+            }
+        }
+        return resolveProjectMode(projectId, null);
+    }
+
+    @Override
+    public void assertProjectWritable(String projectId) {
+        String projectMode = getProjectMode(projectId);
+        String serverMode = serverModeService.getModeValue();
+        if (!projectMode.equalsIgnoreCase(serverMode)) {
+            throw new ConfigException("项目 " + projectId + " 的执行模式为 " + projectMode
+                    + "，当前服务模式为 " + serverMode + "；跨模式项目只允许查询/读取，禁止写操作");
+        }
+    }
+
+    /**
+     * 解析项目执行模式：优先使用 project.json 中的记录；存量项目按兼容性产物推断
+     */
+    private String resolveProjectMode(String projectId, String storedMode) {
+        if (storedMode != null && !storedMode.trim().isEmpty()) {
+            String mode = storedMode.trim().toLowerCase();
+            if ("analysis".equals(mode) || "compat".equals(mode)) {
+                return mode;
+            }
+        }
+        return hasCompatArtifacts(projectId) ? "compat" : "analysis";
+    }
+
+    private boolean hasCompatArtifacts(String projectId) {
+        File projectDir = new File(configService.getProjectConfDir(), projectId);
+        // 兼容模式环境库已注册（存在有效非注释行）视为 compat 项目
+        File envDbConf = new File(projectDir, InputDirEnum.IDE_COMPATIBILITY.getDirName()
+                + File.separator + "other_h2_db_path.properties");
+        if (envDbConf.isFile()) {
+            try {
+                for (String line : Files.readAllLines(envDbConf.toPath(), StandardCharsets.UTF_8)) {
+                    String trimmed = line.trim();
+                    if (!trimmed.isEmpty() && !trimmed.startsWith("#")) {
+                        return true;
+                    }
+                }
+            } catch (Exception e) {
+                logger.warn("读取项目环境库配置失败，按 analysis 模式处理: projectId={}", projectId, e);
+            }
+        }
+        // 已生成方法级主库也视为 compat 项目
+        return new File(projectDir, "h2db" + File.separator + "jacg_method_level.mv.db").isFile();
+    }
+
+    @Override
     public void updateProject(String projectId, ProjectDTO projectDTO) {
+        assertProjectWritable(projectId);
         // 检查项目是否正在执行
         if (executeService.isProjectExecuting(projectId)) {
             throw new ExecuteException("项目正在执行静态分析，请稍后再试");
@@ -229,6 +343,47 @@ public class ProjectServiceImpl implements ProjectService {
         // 对同一项目的保存操作加锁，防止并发 read-modify-write 竞态导致配置丢失
         Object lock = projectWriteLocks.computeIfAbsent(projectId, k -> new Object());
         synchronized (lock) {
+            doUpdateProject(projectId, projectDTO);
+        }
+    }
+
+    @Override
+    public void updateProjectMerge(String projectId, com.fasterxml.jackson.databind.JsonNode arguments) {
+        assertProjectWritable(projectId);
+        // 检查项目是否正在执行
+        if (executeService.isProjectExecuting(projectId)) {
+            throw new ExecuteException("项目正在执行静态分析，请稍后再试");
+        }
+
+        // 对同一项目的保存操作加锁，防止并发 read-modify-write 竞态导致配置丢失
+        Object lock = projectWriteLocks.computeIfAbsent(projectId, k -> new Object());
+        synchronized (lock) {
+            String projectDir = configService.getProjectConfDir() + File.separator + projectId;
+            if (!FileUtil.exists(projectDir)) {
+                throw new ProjectNotFoundException("项目不存在: " + projectId);
+            }
+
+            // 在锁内读取当前配置（确保读取与写入的原子性）
+            JavaCG2ConfigDTO javacg2Config = ConfigReaderUtil.readJavaCG2Config(projectDir);
+            JACGConfigDTO jacgConfig = ConfigReaderUtil.readJACGConfig(projectDir);
+
+            // 在锁内合并增量配置
+            javacg2Config = SaveProjectConfigTool.mergeJavaCG2Config(javacg2Config, arguments);
+            jacgConfig = SaveProjectConfigTool.mergeJACGConfig(jacgConfig, arguments);
+
+            // 获取项目基本信息（description, projectRootDir）
+            ProjectListEntity.ProjectListItem item = findProjectListItem(projectId);
+            if (item == null) {
+                throw new ProjectNotFoundException("项目不存在: " + projectId);
+            }
+
+            // 构造 ProjectDTO
+            ProjectDTO projectDTO = new ProjectDTO();
+            projectDTO.setDescription(item.getDescription());
+            projectDTO.setProjectRootDir(item.getProjectRootDir());
+            projectDTO.setJavacg2Config(javacg2Config);
+            projectDTO.setJacgConfig(jacgConfig);
+
             doUpdateProject(projectId, projectDTO);
         }
     }
@@ -265,6 +420,15 @@ public class ProjectServiceImpl implements ProjectService {
             throw new ConfigException("Jar/Class文件路径不能为空");
         }
 
+        // 从project.json获取当前项目的appName（项目创建后不允许修改），为空时使用默认值
+        String appName = getAppNameByProjectId(projectId);
+        if (appName == null || appName.trim().isEmpty()) {
+            appName = Constants.APP_NAME_DEFAULT_VALUE;
+        }
+
+        // 强制使用project.json中的appName设置到JACG配置的CKE_APP_NAME中，防止修改
+        forceAppNameInJacgConfig(projectDTO, appName);
+
         String currentTime = IdGenerator.getCurrentTime();
 
         // 从project.json获取创建时间
@@ -295,8 +459,8 @@ public class ProjectServiceImpl implements ProjectService {
         // 复制项目的数据库配置文件到所有模板目录（项目与模板使用完全相同的数据库配置）
         copyDbConfigFileToAllTemplates(projectDir);
 
-        // 更新项目列表（更新时不修改createdByMcp）
-        updateProjectList(projectId, projectDTO.getDescription(), canonicalProjectRootDir, createTime, currentTime, true, false);
+        // 更新项目列表（更新时不修改createdByMcp，也不修改appName）
+        updateProjectList(projectId, projectDTO.getDescription(), canonicalProjectRootDir, createTime, currentTime, true, false, appName);
 
         logger.info("更新项目成功: projectId={}", projectId);
     }
@@ -358,31 +522,55 @@ public class ProjectServiceImpl implements ProjectService {
 
     @Override
     public void deleteProject(String projectId) {
+        assertProjectWritable(projectId);
         // 检查项目是否正在执行
         if (executeService.isProjectExecuting(projectId)) {
             throw new ExecuteException("项目正在执行静态分析，请稍后再试");
         }
+        // §1.12: 检查项目默认模板是否正在执行（调用链/堆栈生成），避免删目录导致在跑任务读到已删配置
+        if (executeService.isAnyDefaultTemplateExecuting(projectId)) {
+            throw new ExecuteException("项目正在执行调用链/堆栈生成，请稍后再试");
+        }
 
         String projectDir = configService.getProjectConfDir() + File.separator + projectId;
-        if (!FileUtil.exists(projectDir)) {
+        // 2026-10-16：项目目录已不存在（如目录被外部清理）但注册记录仍在时，允许删除注册记录，
+        // 否则残留的记录会永久占用projectRootDir导致无法重建同目录的项目（此前只能手工编辑project.json）
+        boolean dirMissing = !FileUtil.exists(projectDir);
+        if (dirMissing && !isProjectInList(projectId)) {
             throw new ProjectNotFoundException("项目不存在: " + projectId);
         }
 
-        // 删除项目目录
-        if (!FileUtil.deleteDirectory(projectDir)) {
-            throw new ConfigException("删除项目目录失败");
+        // 对project.json的全局操作加锁，防止并发删除导致丢失更新
+        synchronized (projectListWriteLock) {
+            // 删除项目目录（目录已缺失时跳过）
+            if (!dirMissing && !FileUtil.deleteDirectory(projectDir)) {
+                throw new ConfigException("删除项目目录失败");
+            }
+
+            // 从项目列表中移除
+            removeFromProjectList(projectId);
+
+            // 清理已删除项目的锁对象
+            projectWriteLocks.remove(projectId);
+
+            // 关闭并移除该项目的数据库连接缓存
+            metadataService.closeDbOperWrapper(projectId);
+
+            // 清理无主库方法级解析产物与指针（解析产物在输出根目录，不在项目目录内）
+            try {
+                compatService.clearNoDbParseArtifacts(projectId);
+            } catch (Exception e) {
+                logger.warn("清理无主库解析产物失败（不影响项目删除）: projectId={}", projectId, e);
+            }
         }
 
-        // 从项目列表中移除
-        removeFromProjectList(projectId);
-
-        logger.info("删除项目成功: projectId={}", projectId);
+        logger.info("删除项目成功: projectId={}{}", projectId, dirMissing ? "（项目目录已不存在，仅清理注册记录）" : "");
     }
 
     @Override
     public void deleteProjectByMcp(String projectId) {
-        // 先检查项目是否存在
-        if (!projectExists(projectId)) {
+        // 先检查项目是否在注册记录中（目录已丢失的残留记录也允许删除，与deleteProject的处理一致）
+        if (!isProjectInList(projectId)) {
             throw new ConfigException("项目不存在: " + projectId);
         }
 
@@ -436,6 +624,8 @@ public class ProjectServiceImpl implements ProjectService {
         projectDTO.setJavacg2Config(sourceProject.getJavacg2Config());
         projectDTO.setJacgConfig(sourceProject.getJacgConfig());
         // 复制项目时不复制项目根目录（根目录全局唯一）
+        // 复制项目的appName
+        projectDTO.setAppName(sourceProject.getAppName());
 
         return createProject(projectDTO);
     }
@@ -443,7 +633,7 @@ public class ProjectServiceImpl implements ProjectService {
     /**
      * 更新项目列表
      */
-    private void updateProjectList(String projectId, String description, String projectRootDir, String createTime, String updateTime, boolean isUpdate, boolean createdByMcp) {
+    private void updateProjectList(String projectId, String description, String projectRootDir, String createTime, String updateTime, boolean isUpdate, boolean createdByMcp, String appName) {
         String projectConfDir = configService.getProjectConfDir();
         if (!FileUtil.createDirectory(projectConfDir)) {
             throw new ConfigException("创建项目配置目录失败");
@@ -470,6 +660,9 @@ public class ProjectServiceImpl implements ProjectService {
                     item.setDescription(description);
                     item.setProjectRootDir(projectRootDir);
                     item.setUpdateTime(updateTime);
+                    if (item.getMode() == null || item.getMode().trim().isEmpty()) {
+                        item.setMode(resolveProjectMode(projectId, null));
+                    }
                     break;
                 }
             }
@@ -482,6 +675,8 @@ public class ProjectServiceImpl implements ProjectService {
             newItem.setCreateTime(createTime);
             newItem.setUpdateTime(updateTime);
             newItem.setCreatedByMcp(createdByMcp);
+            newItem.setAppName(appName);
+            newItem.setMode(serverModeService.getModeValue());
             projects.add(newItem);
         }
 
@@ -508,6 +703,21 @@ public class ProjectServiceImpl implements ProjectService {
 
         projectListEntity.getProjects().removeIf(item -> projectId.equals(item.getProjectId()));
         JsonUtil.toFile(projectJsonFile, projectListEntity);
+    }
+
+    /**
+     * 判断项目是否在project.json注册记录中（与目录是否存在无关）
+     *
+     * @param projectId 项目ID
+     * @return true-在注册记录中，false-不在
+     */
+    private boolean isProjectInList(String projectId) {
+        return findProjectListItem(projectId) != null;
+    }
+
+    @Override
+    public boolean projectInList(String projectId) {
+        return isProjectInList(projectId);
     }
 
     /**
@@ -640,11 +850,30 @@ public class ProjectServiceImpl implements ProjectService {
         return JsonUtil.fromFile(projectJsonFile, ProjectListEntity.class);
     }
 
+    /**
+     * 根据项目ID查找项目列表项
+     *
+     * @param projectId 项目ID
+     * @return 项目列表项，未找到返回null
+     */
+    private ProjectListEntity.ProjectListItem findProjectListItem(String projectId) {
+        ProjectListEntity projectListEntity = loadProjectListEntity();
+        if (projectListEntity == null || projectListEntity.getProjects() == null) {
+            return null;
+        }
+        for (ProjectListEntity.ProjectListItem item : projectListEntity.getProjects()) {
+            if (projectId.equals(item.getProjectId())) {
+                return item;
+            }
+        }
+        return null;
+    }
+
     @Override
     public Map<String, Object> queryProjectByRootDir(String projectRootDir) {
         String canonicalRootDir = canonicalizeProjectRootDir(projectRootDir);
         Map<String, Object> result = new HashMap<>();
-        result.put("found", false);
+        result.put(McpResultFields.FOUND, false);
 
         if (canonicalRootDir == null) {
             return result;
@@ -652,12 +881,12 @@ public class ProjectServiceImpl implements ProjectService {
 
         ProjectListEntity.ProjectListItem item = findProjectByRootDir(canonicalRootDir);
         if (item != null) {
-            result.put("found", true);
-            result.put("projectId", item.getProjectId());
-            result.put("description", item.getDescription());
-            result.put("projectRootDir", item.getProjectRootDir());
-            result.put("createTime", item.getCreateTime());
-            result.put("updateTime", item.getUpdateTime());
+            result.put(McpResultFields.FOUND, true);
+            result.put(McpResultFields.PROJECT_ID, item.getProjectId());
+            result.put(McpResultFields.DESCRIPTION, item.getDescription());
+            result.put(McpResultFields.PROJECT_ROOT_DIR, item.getProjectRootDir());
+            result.put(McpResultFields.CREATE_TIME, item.getCreateTime());
+            result.put(McpResultFields.UPDATE_TIME, item.getUpdateTime());
         }
 
         return result;
@@ -670,6 +899,10 @@ public class ProjectServiceImpl implements ProjectService {
 
     @Override
     public boolean projectExists(String projectId) {
+        // 防路径穿越：projectId 直接拼入路径，含 ../ 等非法段一律视为不存在
+        if (!FileUtil.isSafePathSegment(projectId)) {
+            return false;
+        }
         String projectDir = configService.getProjectConfDir() + File.separator + projectId;
         return FileUtil.exists(projectDir);
     }
@@ -692,5 +925,60 @@ public class ProjectServiceImpl implements ProjectService {
             }
         }
         return false;
+    }
+
+    /**
+     * 验证app.name是否合法
+     * 仅允许字母、数字、下划线
+     *
+     * @param appName 应用名称
+     * @throws ConfigException 如果不合法
+     */
+    private void validateAppName(String appName) {
+        if (!Pattern.matches(Constants.APP_NAME_ALLOWED_PATTERN, appName)) {
+            throw new ConfigException("应用名称不合法: " + appName + "，" + Constants.APP_NAME_ALLOWED_DESC);
+        }
+    }
+
+    /**
+     * 将appName强制设置到JACG配置的CKE_APP_NAME中
+     * 确保项目及模板的app.name配置参数使用project.json中当前项目的对应值
+     *
+     * @param projectDTO 项目DTO
+     * @param appName 应用名称
+     */
+    private void forceAppNameInJacgConfig(ProjectDTO projectDTO, String appName) {
+        JACGConfigDTO jacgConfig = projectDTO.getJacgConfig();
+        if (jacgConfig == null) {
+            jacgConfig = new JACGConfigDTO();
+            projectDTO.setJacgConfig(jacgConfig);
+        }
+        Map<String, Object> mainConfig = jacgConfig.getMainConfig();
+        if (mainConfig == null) {
+            mainConfig = new HashMap<>();
+            jacgConfig.setMainConfig(mainConfig);
+        }
+        // 强制覆盖CKE_APP_NAME
+        mainConfig.put(ConfigKeyEnum.CKE_APP_NAME.name(), appName);
+    }
+
+    /**
+     * 从project.json获取指定项目的appName
+     *
+     * @param projectId 项目ID
+     * @return appName，未找到返回null
+     */
+    private String getAppNameByProjectId(String projectId) {
+        ProjectListEntity projectListEntity = loadProjectListEntity();
+        if (projectListEntity == null || projectListEntity.getProjects() == null) {
+            return null;
+        }
+
+        for (ProjectListEntity.ProjectListItem item : projectListEntity.getProjects()) {
+            if (projectId.equals(item.getProjectId())) {
+                return item.getAppName();
+            }
+        }
+        return null;
     }
 }

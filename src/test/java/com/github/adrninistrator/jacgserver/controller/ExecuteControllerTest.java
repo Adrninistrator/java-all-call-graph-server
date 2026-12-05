@@ -48,6 +48,7 @@ public class ExecuteControllerTest extends BaseTest {
         // 创建测试项目，使用class目录路径
         Map<String, Object> projectBody = new LinkedHashMap<>();
         projectBody.put("description", "执行测试项目_" + System.currentTimeMillis());
+        projectBody.put("appName", "test_execute_" + System.currentTimeMillis());
 
         // JavaCG2配置 - 指定class目录路径
         Map<String, Object> javacg2Config = new LinkedHashMap<>();
@@ -80,7 +81,7 @@ public class ExecuteControllerTest extends BaseTest {
         // 使用当前项目中存在的类与方法，输出内容数量适中
         Map<String, Object> callerTemplateBody = new LinkedHashMap<>();
         callerTemplateBody.put("description", "执行测试模板_caller");
-        callerTemplateBody.put("direction", "caller");
+        callerTemplateBody.put("direction", "4caller");
         callerTemplateBody.put("defaultTemplate", false);
 
         Map<String, Object> callerJacgConfig = new LinkedHashMap<>();
@@ -111,7 +112,7 @@ public class ExecuteControllerTest extends BaseTest {
         // 创建向上(callee)模板
         Map<String, Object> calleeTemplateBody = new LinkedHashMap<>();
         calleeTemplateBody.put("description", "执行测试模板_callee");
-        calleeTemplateBody.put("direction", "callee");
+        calleeTemplateBody.put("direction", "4callee");
         calleeTemplateBody.put("defaultTemplate", false);
 
         Map<String, Object> calleeJacgConfig = new LinkedHashMap<>();
@@ -278,6 +279,7 @@ public class ExecuteControllerTest extends BaseTest {
         String classDir = getClassDirPath();
         Map<String, Object> projectBody = new LinkedHashMap<>();
         projectBody.put("description", "未分析项目_" + System.currentTimeMillis());
+        projectBody.put("appName", "test_no_analysis_" + System.currentTimeMillis());
 
         Map<String, Object> javacg2Config = new LinkedHashMap<>();
         Map<String, List<String>> listConfig = new LinkedHashMap<>();
@@ -298,7 +300,7 @@ public class ExecuteControllerTest extends BaseTest {
         // 创建模板
         Map<String, Object> templateBody = new LinkedHashMap<>();
         templateBody.put("description", "未分析模板_" + System.currentTimeMillis());
-        templateBody.put("direction", "caller");
+        templateBody.put("direction", "4caller");
         templateBody.put("defaultTemplate", false);
 
         Map<String, Object> jacgConfig = new LinkedHashMap<>();

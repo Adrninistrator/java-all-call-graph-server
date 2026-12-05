@@ -2,6 +2,7 @@ package com.github.adrninistrator.jacgserver.util;
 
 import com.adrninistrator.jacg.conf.ConfChecker;
 import com.adrninistrator.jacg.conf.ConfigureWrapper;
+import com.adrninistrator.jacg.conf.enums.ConfigCompatKeyEnum;
 import com.adrninistrator.jacg.conf.enums.ConfigDbKeyEnum;
 import com.adrninistrator.jacg.conf.enums.ConfigKeyEnum;
 import com.adrninistrator.jacg.conf.enums.OtherConfigFileUseListEnum;
@@ -243,6 +244,9 @@ public class ConfigWriterUtil {
         if (!configWriter.genMainConfig(ConfigDbKeyEnum.values())) {
             throw new ConfigWriteException(ComponentEnum.JACG.getShortName() + "数据库配置文件写入失败");
         }
+        if (!configWriter.genMainConfig(ConfigCompatKeyEnum.values())) {
+            throw new ConfigWriteException(ComponentEnum.JACG.getShortName() + "兼容性检查配置文件写入失败");
+        }
         if (!configWriter.genOtherConfig(OtherConfigFileUseListEnum.values())) {
             throw new ConfigWriteException(ComponentEnum.JACG.getShortName() + "列表配置文件写入失败");
         }
@@ -303,19 +307,41 @@ public class ConfigWriterUtil {
     private static ConfigureWrapper createConfigureWrapper(String configDir, JACGConfigDTO config) {
         ConfigureWrapper wrapper = new ConfigureWrapper();
         
-        // 设置主配置值（ConfigKeyEnum）
+        // 设置主配置值（ConfigKeyEnum；兼容旧调用方把 compat.* 键放在主配置中的情况）
         Map<String, ?> mainConfig = config.getMainConfig();
         if (mainConfig != null) {
             for (Map.Entry<String, ?> entry : mainConfig.entrySet()) {
+                String value = entry.getValue() != null ? String.valueOf(entry.getValue()) : null;
                 ConfigKeyEnum configKeyEnum;
                 try {
                     configKeyEnum = ConfigKeyEnum.valueOf(entry.getKey());
+                    wrapper.setMainConfig(configKeyEnum, value);
+                    continue;
+                } catch (IllegalArgumentException ignored) {
+                    // 继续尝试兼容性检查配置枚举
+                }
+                ConfigCompatKeyEnum compatKeyEnum;
+                try {
+                    compatKeyEnum = ConfigCompatKeyEnum.valueOf(entry.getKey());
                 } catch (IllegalArgumentException e) {
                     throw new ConfigConvertException("未知的" + ComponentEnum.JACG.getShortName() + "主配置项: " + entry.getKey(), e);
                 }
-                // 将值转换为字符串（处理Boolean等非String类型）
+                wrapper.setMainConfig(compatKeyEnum, value);
+            }
+        }
+
+        // 设置兼容性检查配置值（ConfigCompatKeyEnum，独立文件 compat.properties）
+        Map<String, ?> compatConfig = config.getCompatConfig();
+        if (compatConfig != null) {
+            for (Map.Entry<String, ?> entry : compatConfig.entrySet()) {
+                ConfigCompatKeyEnum compatKeyEnum;
+                try {
+                    compatKeyEnum = ConfigCompatKeyEnum.valueOf(entry.getKey());
+                } catch (IllegalArgumentException e) {
+                    throw new ConfigConvertException("未知的" + ComponentEnum.JACG.getShortName() + "兼容性检查配置项: " + entry.getKey(), e);
+                }
                 String value = entry.getValue() != null ? String.valueOf(entry.getValue()) : null;
-                wrapper.setMainConfig(configKeyEnum, value);
+                wrapper.setMainConfig(compatKeyEnum, value);
             }
         }
         

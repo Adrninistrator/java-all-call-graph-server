@@ -76,4 +76,20 @@ public interface CallGraphExecutionRecordMapper {
      */
     @Select("SELECT * FROM call_graph_execution_record WHERE exec_id = #{execId}")
     CallGraphExecutionRecord findByExecId(@Param("execId") String execId);
+
+    /**
+     * 根据模板ID查询最近一条记录
+     */
+    @Select("SELECT * FROM call_graph_execution_record WHERE template_id = #{templateId} ORDER BY start_time DESC LIMIT 1")
+    CallGraphExecutionRecord findLatestByTemplateId(@Param("templateId") String templateId);
+
+    /**
+     * 清理服务器重启后遗留的running状态记录，将其更新为failed
+     *
+     * @return 清理的记录数量
+     */
+    @Update("UPDATE call_graph_execution_record SET status = 'failed', " +
+            "error_message = '服务器重启导致执行中断', end_time = CURRENT_TIMESTAMP " +
+            "WHERE status = 'running'")
+    int cleanupStaleRunningRecords();
 }

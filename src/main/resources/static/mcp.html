@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MCP 服务信息 - Java All Call Graph Server</title>
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/mcp-info.css">
+</head>
+<body>
+    <div id="mcpInfoApp">
+        <!-- 顶部导航 -->
+        <header class="header">
+            <h1>MCP 服务信息</h1>
+            <div class="header-info">
+                <span id="serverInfo">-</span>
+                <button class="btn btn-small" onclick="window.open('/', '_blank')">返回管理页面</button>
+            </div>
+        </header>
+
+        <main class="mcp-info-content">
+            <!-- TAB 导航 -->
+            <div class="mcp-tab-bar">
+                <div id="tabAddress" class="mcp-tab active" onclick="switchTab('address')">访问协议与地址</div>
+                <div id="tabTools" class="mcp-tab" onclick="switchTab('tools')">MCP 工具列表</div>
+            </div>
+
+            <!-- TAB1：访问协议与地址 -->
+            <section id="tabContentAddress" class="panel mcp-address-panel mcp-tab-content active">
+                <div class="panel-header">
+                    <h2>访问协议与地址</h2>
+                </div>
+                <div class="panel-body">
+                    <div class="mcp-meta-row">
+                        <div class="mcp-meta-item">
+                            <span class="mcp-meta-label">协议版本</span>
+                            <span id="protocolVersion" class="mcp-meta-value">-</span>
+                        </div>
+                        <div class="mcp-meta-item">
+                            <span class="mcp-meta-label">Server 名称</span>
+                            <span id="serverName" class="mcp-meta-value">-</span>
+                        </div>
+                        <div class="mcp-meta-item">
+                            <span class="mcp-meta-label">Server 版本</span>
+                            <span id="serverVersion" class="mcp-meta-value">-</span>
+                        </div>
+                    </div>
+
+                    <div class="mcp-endpoint-row">
+                        <span class="mcp-endpoint-label">MCP 访问地址</span>
+                        <span id="mcpSseUrl" class="mcp-endpoint-value">-</span>
+                        <button class="btn btn-small" onclick="copyText('mcpSseUrl')">复制</button>
+                    </div>
+                    <div class="mcp-transport-desc">该地址同时支持以下两种 MCP 传输协议，客户端按所用协议以 GET 或 POST 方式访问。</div>
+
+                    <div class="mcp-transport">
+                        <div class="mcp-transport-title">HTTP + SSE 传输（兼容旧版客户端）</div>
+                        <div class="mcp-transport-desc">客户端 GET 以上地址建立 SSE 长连接，服务端通过 endpoint 事件返回消息端点地址，客户端向该消息端点 POST JSON-RPC 请求，响应通过 SSE 连接以 message 事件返回。消息端点地址由客户端自动获取，无需手工指定。</div>
+                    </div>
+
+                    <div class="mcp-transport">
+                        <div class="mcp-transport-title">Streamable HTTP 传输（MCP 2025-03-26 新增）</div>
+                        <div class="mcp-transport-desc">客户端直接向以上地址 POST JSON-RPC 请求，响应在 HTTP 响应体中返回；首次请求（initialize）创建会话，后续请求通过 Mcp-Session-Id 请求头关联会话。</div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB2：MCP 工具列表 -->
+            <section id="tabContentTools" class="panel mcp-tools-panel mcp-tab-content">
+                <div class="panel-header">
+                    <h2>MCP 工具列表<span id="toolCount" class="mcp-tool-count">-</span></h2>
+                    <input type="text" id="toolSearchInput" class="mcp-search-input"
+                           placeholder="按工具名称或中文描述搜索" oninput="renderToolList()">
+                </div>
+                <div class="mcp-tools-layout">
+                    <!-- 左侧工具列表 -->
+                    <div id="toolList" class="mcp-tool-list"></div>
+                    <!-- 右侧工具详情 -->
+                    <div id="toolDetail" class="mcp-tool-detail">
+                        <div class="mcp-detail-empty">请在左侧选择一个 MCP 工具查看详细描述与参数</div>
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script src="js/mcp-info.js"></script>
+</body>
+</html>

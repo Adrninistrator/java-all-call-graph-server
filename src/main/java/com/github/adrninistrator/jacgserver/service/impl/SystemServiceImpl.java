@@ -1,5 +1,6 @@
 package com.github.adrninistrator.jacgserver.service.impl;
 
+import com.github.adrninistrator.jacgserver.model.dto.OpenDirectoryResult;
 import com.github.adrninistrator.jacgserver.model.entity.CallGraphExecutionRecord;
 import com.github.adrninistrator.jacgserver.model.entity.FindStackExecutionRecord;
 import com.github.adrninistrator.jacgserver.service.SystemService;
@@ -121,26 +122,5 @@ public class SystemServiceImpl implements SystemService {
         }
 
         return openDirectory(outputDir);
-    }
-
-    /**
-     * 打开目录的结果
-     */
-    public static class OpenDirectoryResult {
-        private final boolean success;
-        private final String message;
-
-        public OpenDirectoryResult(boolean success, String message) {
-            this.success = success;
-            this.message = message;
-        }
-
-        public boolean isSuccess() {
-            return success;
-        }
-
-        public String getMessage() {
-            return message;
-        }
     }
 }

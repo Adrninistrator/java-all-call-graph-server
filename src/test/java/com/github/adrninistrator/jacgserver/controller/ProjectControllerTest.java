@@ -37,6 +37,7 @@ public class ProjectControllerTest extends BaseTest {
     private String buildCreateProjectBody(String description) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("description", description);
+        body.put("appName", "test_app_" + System.currentTimeMillis());
 
         // javacg2配置
         Map<String, Object> javacg2Config = new LinkedHashMap<>();
@@ -326,9 +327,10 @@ public class ProjectControllerTest extends BaseTest {
         // 先创建2个项目用于批量删除
         String[] projectIds = new String[2];
         for (int i = 0; i < 2; i++) {
-            Map<String, Object> body = new LinkedHashMap<>();
-            body.put("description", "批量删除测试项目_" + i + "_" + System.currentTimeMillis());
-            Map<String, Object> javacg2Config = new LinkedHashMap<>();
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("description", "批量删除测试项目_" + i + "_" + System.currentTimeMillis());
+        body.put("appName", "test_batch_" + i + "_" + System.currentTimeMillis());
+        Map<String, Object> javacg2Config = new LinkedHashMap<>();
             Map<String, List<String>> listConfig = new LinkedHashMap<>();
             listConfig.put("OCFULE_JAR_DIR", Arrays.asList("/tmp/fake.jar"));
             javacg2Config.put(ConfigCategoryEnum.LIST_CONFIG.getValue(), listConfig);

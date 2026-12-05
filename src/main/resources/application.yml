@@ -1,5 +1,7 @@
 server:
   port: 34567
+  # 启动模式：analysis=常规 jacg 分析；compat=兼容性分析。也可用环境变量 JACG_SERVER_MODE 覆盖
+  mode: ${JACG_SERVER_MODE:analysis}
 
 spring:
   application:
@@ -41,6 +43,24 @@ management:
 
 # 自定义配置
 jacgserver:
+  method:
+    # 类名与方法名的分隔符（默认 ":"）；可配置为 "#" 等其他单个非字母数字字符；配置后 ":" 仍兼容
+    # 作用范围：gen_method_hash.fullMethod、execute_default_template(_find_stack).entryMethods
+    # 页面保存的值会写入 global-config.path 文件，优先级高于本配置；":" 始终兼容
+    class-method-separator: ":"
+  global-config:
+    # 页面保存全局配置（类/方法分隔符、无主库缓存项目数）的文件；相对路径基于服务启动目录
+    path: ./conf/jacgserver-global.properties
+  nodb:
+    query:
+      cache:
+        # 无主库查询索引同时缓存的项目数（页面“全局参数”可修改并持久化；1-16）
+        projects: 2
   output:
     root:
       path: ./
+  browser:
+    # 应用启动完成后是否自动使用系统默认浏览器打开Web页面（headless环境自动跳过）
+    open-on-startup: true
+    # 打开的Web页面路径（相对应用根）
+    page-path: /

@@ -91,4 +91,22 @@ public interface AnalysisExecutionRecordMapper {
      * @return 最近一条成功的执行记录，不存在则返回null
      */
     AnalysisExecutionRecord selectLatestSuccessByProjectId(@Param("projectId") String projectId);
+
+    /**
+     * 查询项目最近一条执行记录（不限状态）
+     *
+     * @param projectId 项目ID
+     * @return 最近一条执行记录，不存在则返回null
+     */
+    AnalysisExecutionRecord selectLatestByProjectId(@Param("projectId") String projectId);
+
+    /**
+     * 清理服务器重启后遗留的running状态记录，将其更新为failed
+     *
+     * @return 清理的记录数量
+     */
+    @org.apache.ibatis.annotations.Update("UPDATE analysis_execution_record SET status = 'failed', " +
+            "error_message = '服务器重启导致执行中断', end_time = CURRENT_TIMESTAMP, update_time = CURRENT_TIMESTAMP " +
+            "WHERE status = 'running'")
+    int cleanupStaleRunningRecords();
 }

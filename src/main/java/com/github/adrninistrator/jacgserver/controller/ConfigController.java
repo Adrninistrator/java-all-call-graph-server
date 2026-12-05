@@ -146,7 +146,7 @@ public class ConfigController {
     /**
      * 根据方向获取入口类/方法配置参数的描述信息
      * 
-     * @param direction 调用链方向（caller-向下/callee-向上）
+     * @param direction 调用链方向（4caller-向下/4callee-向上）
      */
     @GetMapping("/description/entry-point/{direction}")
     public ResponseResult getEntryPointDescription(@PathVariable String direction) {
@@ -157,7 +157,7 @@ public class ConfigController {
     /**
      * 根据方向获取关键字配置参数的描述信息
      * 
-     * @param direction 调用链方向（caller-向下/callee-向上）
+     * @param direction 调用链方向（4caller-向下/4callee-向上）
      */
     @GetMapping("/description/find-stack-keyword/{direction}")
     public ResponseResult getFindStackKeywordDescription(@PathVariable String direction) {

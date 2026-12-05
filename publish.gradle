@@ -1,57 +1,77 @@
+/*
+    发布配置（2026-11-07，2026-11-30 改为 thin jar）
+
+    背景：
+    - 不发布 fat jar；消费者通过 Gradle/Maven 从仓库解析依赖；
+    - java-all-call-graph:4.2.0 / java-callgraph2:4.2.0 已在 Maven Central，
+      POM 可以声明依赖。
+
+    发布策略：
+    - 发布普通 thin jar（build.gradle 的 server publication，from components.java）；
+    - POM 声明运行时依赖；同时发布 sources、javadoc（Maven Central 强制要求）；
+    - 不发布 bootJar、不发布 fat jar distZip。
+
+    用法：
+    - gradlew -b publish.gradle publishToMavenLocal
+    - gradlew -b publish.gradle publish（需配置 NEXUS_USERNAME / NEXUS_PASSWORD 与签名）
+ */
+buildscript {
+    repositories {
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'org.springframework.boot:spring-boot-gradle-plugin:2.7.18'
+    }
+}
+
 apply plugin: 'maven-publish'
 apply plugin: 'signing'
 
 apply from: 'build.gradle'
 
-// 指定编译时源码仅使用以下目录的
-//sourceSets {
-//    main {
-//        java {
-//            include 'com/adrninistrator/jacg/**'
-//        }
-//    }
-//}
-
-tasks.register('sourcesJar', Jar) {
+// javadoc 包（Maven Central 要求）
+tasks.register('javadocJar', Jar) {
     duplicatesStrategy = DuplicatesStrategy.INCLUDE
+    dependsOn javadoc
+    archiveClassifier.set('javadoc')
+    from javadoc.destinationDir
+}
 
-    doFirst {
-        archiveClassifier.set('sources')
-        from sourceSets.main.allJava
-    }
+// javadoc 编码与 doclint 设置（与 jacg 发布配置一致，避免中文注释报错）
+tasks.withType(Javadoc).configureEach {
+    options.encoding = 'UTF-8'
+    options.charSet = 'UTF-8'
+    options.docEncoding = 'UTF-8'
+    options.addStringOption('Xdoclint:none', '-quiet')
 }
 
 publishing {
-    publications {
-        mavenJava(MavenPublication) {
-            groupId project.group
-            artifactId project.name
-            version "${version}"
-            from components.java
-            artifact sourcesJar
-
-            pom {
-                name = "java-all-call-graph-server"
-                description = "Generate all call graph for Java Code, HTTP Server."
+    // build.gradle 中已定义 server publication（thin jar + POM）
+    // 这里只补充 sources/javadoc 与 POM 元数据，不发布 bootJar/fat jar。
+    publications.named('server').configure {
+        // sources 已由 build.gradle 的 withSourcesJar() 纳入 components.java，避免重复
+        artifact javadocJar
+        pom {
+            name = "java-all-call-graph-server"
+            description = "Generate all call graph for Java Code, HTTP Server."
+            url = "https://github.com/Adrninistrator/java-all-call-graph-server"
+            licenses {
+                license {
+                    name = "The Apache License, Version 2.0"
+                    url = "http://www.apache.org/licenses/LICENSE-2.0.txt"
+                }
+            }
+            developers {
+                developer {
+                    id = "Adrninistrator"
+                    name = "zhengyiee"
+                    email = "zhengyiee@qq.com"
+                }
+            }
+            scm {
+                connection = "scm:git:https://github.com/Adrninistrator/java-all-call-graph-server.git"
+                developerConnection = "scm:git:https://github.com/Adrninistrator/java-all-call-graph-server.git"
                 url = "https://github.com/Adrninistrator/java-all-call-graph-server"
-                licenses {
-                    license {
-                        name = "The Apache License, Version 2.0"
-                        url = "http://www.apache.org/licenses/LICENSE-2.0.txt"
-                    }
-                }
-                developers {
-                    developer {
-                        id = "Adrninistrator"
-                        name = "zhengyiee"
-                        email = "zhengyiee@qq.com"
-                    }
-                }
-                scm {
-                    connection = "scm:git:https://github.com/Adrninistrator/java-all-call-graph-server.git"
-                    developerConnection = "scm:git:https://github.com/Adrninistrator/java-all-call-graph-server.git"
-                    url = "https://github.com/Adrninistrator/java-all-call-graph-server"
-                }
             }
         }
     }
@@ -75,6 +95,24 @@ publishing {
     }
 }
 
-signing {
-    sign publishing.publications.mavenJava
+// 本地验证时可通过 -PskipSigning=true 跳过签名（正式发布到 Maven Central 必须签名）
+if (!project.hasProperty('skipSigning')) {
+    signing {
+        sign publishing.publications.server
+    }
+}
+
+/*
+    bootJar.finalizedBy(copyConfigFiles) / copyConfigFiles.finalizedBy(copyStartScripts)
+    会向 build/libs 写入 conf 与启动脚本；发布任务读取该目录，需显式声明依赖，避免 Gradle 校验失败
+ */
+tasks.withType(AbstractPublishToMaven).configureEach {
+    dependsOn copyConfigFiles, copyStartScripts
+}
+
+// Gradle 8 元数据/POM 生成也读取 build/libs，显式声明依赖，避免隐式依赖校验失败
+['generatePomFileForServerPublication', 'generateMetadataFileForServerPublication'].each { taskName ->
+    tasks.named(taskName) {
+        dependsOn copyConfigFiles, copyStartScripts
+    }
 }

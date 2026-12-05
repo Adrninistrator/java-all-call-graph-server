@@ -74,6 +74,11 @@ public class ConfigItemVO implements Serializable {
     private Boolean required;
 
     /**
+     * 参数值是否不能为空（底层枚举的notBlank属性，true-参数值不能为空）
+     */
+    private Boolean notBlank;
+
+    /**
      * 配置文件名称
      */
     private String fileName;
@@ -176,6 +181,14 @@ public class ConfigItemVO implements Serializable {
 
     public void setRequired(Boolean required) {
         this.required = required;
+    }
+
+    public Boolean getNotBlank() {
+        return notBlank;
+    }
+
+    public void setNotBlank(Boolean notBlank) {
+        this.notBlank = notBlank;
     }
 
     public String getFileName() {

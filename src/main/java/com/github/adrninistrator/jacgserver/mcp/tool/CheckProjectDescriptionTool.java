@@ -3,7 +3,10 @@ package com.github.adrninistrator.jacgserver.mcp.tool;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.github.adrninistrator.jacgserver.enums.McpParamEnum;
 import com.github.adrninistrator.jacgserver.enums.McpToolEnum;
+import com.github.adrninistrator.jacgserver.mcp.McpMessages;
+import com.github.adrninistrator.jacgserver.mcp.McpResultFields;
 import com.github.adrninistrator.jacgserver.mcp.McpToolDefinition;
 import com.github.adrninistrator.jacgserver.mcp.McpToolHandler;
 import com.github.adrninistrator.jacgserver.mcp.McpToolHelper;
@@ -33,26 +36,31 @@ public class CheckProjectDescriptionTool implements McpToolHandler {
         return new McpToolDefinition(McpToolEnum.CHECK_PROJECT_DESCRIPTION,
                 "判断项目描述是否已存在。返回项目描述是否已存在的标志，可用于创建项目前判断描述是否可用。" +
                 "项目描述在全局范围内唯一。")
-                .addProperty("description", "string", "项目描述", true);
+                .addProperty(McpParamEnum.DESCRIPTION, "string", "项目描述", true);
     }
 
     @Override
     public JsonNode handle(JsonNode arguments) {
-        String description = arguments.has("description") ? arguments.get("description").asText() : null;
+        String description = McpToolHelper.getStringArg(arguments, McpParamEnum.DESCRIPTION);
 
         if (description == null || description.trim().isEmpty()) {
-            return McpToolHelper.createErrorResult("项目描述不能为空");
+            return McpToolHelper.createOperationFailResult(McpMessages.PROJECT_DESC_EMPTY);
         }
 
-        boolean exists = projectService.isProjectDescriptionExists(description.trim());
+        boolean exists;
+        try {
+            exists = projectService.isProjectDescriptionExists(description.trim());
+        } catch (Exception e) {
+            return McpToolHelper.createErrorResult(McpMessages.QUERY_PROJECT_DESC_EXISTS_FAIL + McpToolHelper.message(e));
+        }
 
         ObjectNode data = objectMapper.createObjectNode();
-        data.put("description", description.trim());
-        data.put("exists", exists);
+        data.put(McpResultFields.DESCRIPTION, description.trim());
+        data.put(McpResultFields.FOUND, exists);
 
         ObjectNode response = objectMapper.createObjectNode();
-        response.put("success", true);
-        response.set("data", data);
+        response.put(McpResultFields.SUCCESS, true);
+        response.set(McpResultFields.DATA, data);
 
         return McpToolHelper.createJsonResult(response);
     }

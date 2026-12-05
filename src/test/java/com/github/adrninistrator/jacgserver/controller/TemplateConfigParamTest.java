@@ -45,6 +45,7 @@ public class TemplateConfigParamTest extends BaseTest {
 
         Map<String, Object> projectBody = new LinkedHashMap<>();
         projectBody.put("description", "模板配置参数专项测试_" + System.currentTimeMillis());
+        projectBody.put("appName", "test_template_config");
 
         Map<String, Object> javacg2Config = new LinkedHashMap<>();
         Map<String, List<String>> listConfig = new LinkedHashMap<>();
@@ -73,7 +74,7 @@ public class TemplateConfigParamTest extends BaseTest {
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("description", "模板主配置测试_caller");
-        body.put("direction", "caller");
+        body.put("direction", "4caller");
         body.put("defaultTemplate", false);
 
         Map<String, Object> jacgConfig = new LinkedHashMap<>();
@@ -113,7 +114,7 @@ public class TemplateConfigParamTest extends BaseTest {
     void testTemplateJACGMainConfigUpdate() throws Exception {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("description", "模板主配置测试_caller");
-        body.put("direction", "caller");
+        body.put("direction", "4caller");
 
         Map<String, Object> jacgConfig = new LinkedHashMap<>();
         Map<String, Object> mainConfig = new LinkedHashMap<>();
@@ -149,7 +150,7 @@ public class TemplateConfigParamTest extends BaseTest {
     void testTemplateJACGListConfigCreate() throws Exception {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("description", "模板List配置测试_callee");
-        body.put("direction", "callee");
+        body.put("direction", "4callee");
         body.put("defaultTemplate", false);
 
         Map<String, Object> jacgConfig = new LinkedHashMap<>();
@@ -188,7 +189,7 @@ public class TemplateConfigParamTest extends BaseTest {
     void testTemplateJACGListConfigUpdate() throws Exception {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("description", "模板List配置测试_callee");
-        body.put("direction", "callee");
+        body.put("direction", "4callee");
 
         Map<String, Object> jacgConfig = new LinkedHashMap<>();
         Map<String, List<String>> listConfig = new LinkedHashMap<>();
@@ -233,7 +234,7 @@ public class TemplateConfigParamTest extends BaseTest {
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("description", "模板Set配置测试_caller");
-        body.put("direction", "caller");
+        body.put("direction", "4caller");
         body.put("defaultTemplate", false);
 
         Map<String, Object> jacgConfig = new LinkedHashMap<>();
@@ -267,7 +268,7 @@ public class TemplateConfigParamTest extends BaseTest {
     void testTemplateJACGSetConfigUpdate() throws Exception {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("description", "模板Set配置测试_caller");
-        body.put("direction", "caller");
+        body.put("direction", "4caller");
 
         Map<String, Object> jacgConfig = new LinkedHashMap<>();
         Map<String, List<String>> setConfig = new LinkedHashMap<>();
@@ -298,7 +299,7 @@ public class TemplateConfigParamTest extends BaseTest {
     void testTemplateJACGElConfigCreate() throws Exception {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("description", "模板EL配置测试_caller");
-        body.put("direction", "caller");
+        body.put("direction", "4caller");
         body.put("defaultTemplate", false);
 
         Map<String, Object> jacgConfig = new LinkedHashMap<>();
@@ -347,7 +348,7 @@ public class TemplateConfigParamTest extends BaseTest {
     void testTemplateJACGElConfigUpdate() throws Exception {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("description", "模板EL配置测试_caller");
-        body.put("direction", "caller");
+        body.put("direction", "4caller");
 
         Map<String, Object> jacgConfig = new LinkedHashMap<>();
         Map<String, Object> elConfig = new LinkedHashMap<>();
@@ -414,7 +415,7 @@ public class TemplateConfigParamTest extends BaseTest {
         // 更新模板（触发数据库配置同步）
         Map<String, Object> templateBody = new LinkedHashMap<>();
         templateBody.put("description", "模板Set配置测试_caller");
-        templateBody.put("direction", "caller");
+        templateBody.put("direction", "4caller");
 
         Map<String, Object> templateJacgConfig = new LinkedHashMap<>();
         Map<String, List<String>> setConfig = new LinkedHashMap<>();
@@ -444,7 +445,7 @@ public class TemplateConfigParamTest extends BaseTest {
     void testTemplateDbConfigForbidden() throws Exception {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("description", "模板Set配置测试_caller");
-        body.put("direction", "caller");
+        body.put("direction", "4caller");
 
         Map<String, Object> jacgConfig = new LinkedHashMap<>();
         Map<String, Object> dbConfig = new LinkedHashMap<>();
@@ -473,7 +474,7 @@ public class TemplateConfigParamTest extends BaseTest {
     void testDefaultTemplateModifyCalleeEntryPointForbidden() throws Exception {
         // 创建向上默认模板
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("direction", "callee");
+        body.put("direction", "4callee");
         body.put("defaultTemplate", true);
 
         MvcResult result = mockMvc.perform(post("/api/v1/projects/{projectId}/templates", testProjectId)
@@ -490,7 +491,7 @@ public class TemplateConfigParamTest extends BaseTest {
         // 尝试修改默认模板的入口类/方法
         Map<String, Object> updateBody = new LinkedHashMap<>();
         updateBody.put("description", "default_template_4ee");
-        updateBody.put("direction", "callee");
+        updateBody.put("direction", "4callee");
 
         Map<String, Object> jacgConfig = new LinkedHashMap<>();
         Map<String, List<String>> setConfig = new LinkedHashMap<>();
@@ -519,7 +520,7 @@ public class TemplateConfigParamTest extends BaseTest {
     void testDefaultTemplateModifyCallerEntryPointForbidden() throws Exception {
         // 创建向下默认模板
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("direction", "caller");
+        body.put("direction", "4caller");
         body.put("defaultTemplate", true);
 
         MvcResult result = mockMvc.perform(post("/api/v1/projects/{projectId}/templates", testProjectId)
@@ -536,7 +537,7 @@ public class TemplateConfigParamTest extends BaseTest {
         // 尝试修改默认模板的入口类/方法
         Map<String, Object> updateBody = new LinkedHashMap<>();
         updateBody.put("description", "default_template_4er");
-        updateBody.put("direction", "caller");
+        updateBody.put("direction", "4caller");
 
         Map<String, Object> jacgConfig = new LinkedHashMap<>();
         Map<String, List<String>> setConfig = new LinkedHashMap<>();
@@ -564,7 +565,7 @@ public class TemplateConfigParamTest extends BaseTest {
     void testDefaultTemplateModifyOtherConfigSuccess() throws Exception {
         // 创建向下默认模板
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("direction", "caller");
+        body.put("direction", "4caller");
         body.put("defaultTemplate", true);
 
         MvcResult result = mockMvc.perform(post("/api/v1/projects/{projectId}/templates", testProjectId)
@@ -579,7 +580,7 @@ public class TemplateConfigParamTest extends BaseTest {
         // 不修改入口类/方法，修改主配置
         Map<String, Object> updateBody = new LinkedHashMap<>();
         updateBody.put("description", "default_template_4er");
-        updateBody.put("direction", "caller");
+        updateBody.put("direction", "4caller");
 
         Map<String, Object> jacgConfig = new LinkedHashMap<>();
         Map<String, Object> mainConfig = new LinkedHashMap<>();

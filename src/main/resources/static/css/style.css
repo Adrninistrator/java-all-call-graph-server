@@ -31,6 +31,11 @@ body {
 .header-info {
     font-size: 0.875rem;
     opacity: 0.9;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+    justify-content: flex-end;
 }
 
 /* 主内容区域 */
@@ -199,6 +204,16 @@ body {
 }
 
 /* 按钮 */
+/* 只读按钮提示：disabled 按钮自身通常不展示 title，用外层 span 承载 */
+.btn-disabled-tip {
+    display: inline-block;
+    cursor: not-allowed;
+}
+
+.btn-disabled-tip > .btn {
+    pointer-events: none;
+}
+
 .btn {
     padding: 0.5rem 1rem;
     border: none;
@@ -275,6 +290,39 @@ body {
 }
 
 /* 模态框 */
+/* 全局参数表格 */
+.global-params-table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+}
+
+.global-params-table th,
+.global-params-table td {
+    padding: 0.5rem 0.4rem;
+    border-bottom: 1px solid #eee;
+    text-align: left;
+    vertical-align: top;
+}
+
+.global-params-table th {
+    background: #f7f7f7;
+    font-weight: 600;
+}
+
+.global-params-table td:first-child {
+    width: 30%;
+}
+
+.global-params-table td:nth-child(2) {
+    width: 24%;
+}
+
+.global-params-table input {
+    width: 100%;
+    box-sizing: border-box;
+}
+
 .modal {
     position: fixed;
     top: 0;
@@ -317,6 +365,42 @@ body {
     max-height: calc(85vh - 140px);
     overflow-y: auto;
 }
+/* 模态框内标签页（AI Agent配置MCP服务等多标签场景） */
+.modal-tab-bar {
+    display: flex;
+    gap: 0.25rem;
+    border-bottom: 2px solid #e0e0e0;
+    margin-bottom: 1.25rem;
+}
+
+.modal-tab {
+    padding: 0.625rem 1.25rem;
+    cursor: pointer;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: #666;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -2px;
+    user-select: none;
+}
+
+.modal-tab:hover {
+    color: #4c5bc5;
+}
+
+.modal-tab.active {
+    color: #4c5bc5;
+    border-bottom-color: #667eea;
+}
+
+.modal-tab-content {
+    display: none;
+}
+
+.modal-tab-content.active {
+    display: block;
+}
+
 
 .modal-header {
     padding: 1rem 1.5rem;
@@ -392,6 +476,11 @@ body {
 textarea.form-control {
     min-height: 100px;
     resize: vertical;
+}
+
+/* 兼容性检测提示词模板：用于填写文本的输入框默认仅一行高，可纵向拖动展开 */
+textarea.form-control.compat-single-line-input {
+    min-height: calc(1.5em + 1rem + 2px);
 }
 
 /* 配置参数列表 - 上下布局 */
@@ -1507,4 +1596,422 @@ textarea.form-control {
 
 .batch-project-item.selected {
     background-color: #e8f0fe;
+}
+
+/* ============ 代码图谱数据浏览样式 ============ */
+
+.code-graph-modal-content {
+    max-width: 1600px;
+    max-height: 90vh;
+    width: 98%;
+}
+
+.code-graph-body {
+    display: flex;
+    flex-direction: column;
+    height: calc(90vh - 60px);
+    padding: 0 !important;
+}
+
+.code-graph-top {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    border-bottom: 1px solid #e0e0e0;
+}
+
+.code-graph-sidebar {
+    width: 280px;
+    flex-shrink: 0;
+    border-right: 1px solid #e0e0e0;
+    display: flex;
+    flex-direction: column;
+    background: #fafafa;
+}
+
+.code-graph-filter {
+    padding: 8px;
+    border-bottom: 1px solid #e0e0e0;
+    display: flex;
+    gap: 4px;
+}
+
+.code-graph-filter input {
+    font-size: 0.8rem;
+    padding: 4px 8px;
+    flex: 1;
+}
+
+.code-graph-refresh-btn {
+    flex-shrink: 0;
+    padding: 2px 6px;
+    font-size: 0.9rem;
+    line-height: 1;
+}
+
+.code-graph-table-list {
+    flex: 1;
+    overflow-y: auto;
+}
+
+.code-graph-table-item {
+    padding: 6px 12px;
+    cursor: pointer;
+    font-size: 0.8rem;
+    border-bottom: 1px solid #f0f0f0;
+    transition: background-color 0.15s;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.code-graph-table-item:hover {
+    background-color: #e8f0fe;
+}
+
+.code-graph-table-item.active {
+    background-color: #1a73e8;
+    color: white;
+}
+
+.code-graph-table-comment {
+    color: #999;
+    font-size: 0.7rem;
+    margin-left: 4px;
+}
+
+.code-graph-table-item.active .code-graph-table-comment {
+    color: #ccc;
+}
+
+.code-graph-result {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.code-graph-result-header {
+    padding: 6px 12px;
+    border-bottom: 1px solid #e0e0e0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #f8f9fa;
+    font-size: 0.85rem;
+}
+
+.code-graph-result-title {
+    font-weight: 500;
+    color: #333;
+}
+
+/* 结果标题包裹：表名 + 建表语句链接横向排列 */
+.code-graph-result-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+/* 建表语句链接 */
+.code-graph-view-ddl {
+    font-size: 0.75rem;
+    color: #1a73e8;
+    cursor: pointer;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.code-graph-view-ddl:hover {
+    text-decoration: underline;
+}
+
+/* 建表语句展示内容 */
+.code-graph-ddl-content {
+    margin: 0;
+    padding: 12px;
+    background: #f6f8fa;
+    border: 1px solid #e0e0e0;
+    border-radius: 4px;
+    font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+    font-size: 0.8rem;
+    white-space: pre-wrap;
+    word-break: break-all;
+    max-height: 60vh;
+    overflow: auto;
+}
+
+/* 建表语句（DDL）SQL 语法着色：浅色主题 */
+.code-graph-ddl-content .sql-tok-keyword { color: #0033b3; font-weight: 600; }
+.code-graph-ddl-content .sql-tok-type { color: #0086b3; }
+.code-graph-ddl-content .sql-tok-string { color: #067d17; }
+.code-graph-ddl-content .sql-tok-number { color: #1750eb; }
+.code-graph-ddl-content .sql-tok-comment { color: #8c8c8c; font-style: italic; }
+
+.code-graph-sql-info {
+    font-size: 0.75rem;
+    color: #17a2b8;
+    font-family: 'Consolas', 'Monaco', monospace;
+}
+
+.code-graph-result-grid {
+    flex: 1;
+    overflow: auto;
+    min-height: 100px;
+}
+
+.code-graph-table-wrapper {
+    overflow: auto;
+    height: 100%;
+}
+
+.code-graph-result-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8rem;
+    table-layout: auto;
+}
+
+.code-graph-result-table th,
+.code-graph-result-table td {
+    padding: 4px 8px;
+    border: 1px solid #e0e0e0;
+    text-align: left;
+    white-space: nowrap;
+    max-width: 300px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.code-graph-result-table th {
+    background: #f0f0f0;
+    font-weight: 600;
+    /* 表头固定不随上下滚动：sticky 到滚动容器顶部；仍是定位上下文，col-resizer 的 absolute 定位不受影响 */
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    /* 不再设 user-select:none，允许选中复制列名；拖拽列宽时由 col-resizer 的 mousedown preventDefault 防止误选文本 */
+}
+
+.code-graph-th-text {
+    display: inline-block;
+    max-width: calc(100% - 8px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    /* 列名可选中复制（不设 user-select:none） */
+}
+
+.code-graph-result-table tbody tr:hover {
+    background: #f8f9fa;
+}
+
+.col-resizer {
+    position: absolute;
+    right: 0;
+    top: 0;
+    width: 4px;
+    height: 100%;
+    cursor: col-resize;
+    background: transparent;
+    /* 拖拽手柄不可选中，避免拖动时选中文本 */
+    user-select: none;
+}
+
+.col-resizer:hover {
+    background: #1a73e8;
+}
+
+.code-graph-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 12px;
+    border-top: 1px solid #e0e0e0;
+    background: #f8f9fa;
+    font-size: 0.8rem;
+}
+
+.code-graph-pagination-info {
+    color: #666;
+}
+
+.code-graph-pagination-controls {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+}
+
+.code-graph-page-size {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    color: #666;
+}
+
+.code-graph-page-size select {
+    padding: 2px 4px;
+    border: 1px solid #ddd;
+    border-radius: 3px;
+    font-size: 0.8rem;
+}
+
+.code-graph-jump-page {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    color: #666;
+}
+
+.code-graph-jump-page input {
+    width: 56px;
+    padding: 2px 4px;
+    border: 1px solid #ddd;
+    border-radius: 3px;
+    font-size: 0.8rem;
+    text-align: center;
+}
+
+.code-graph-empty {
+    text-align: center;
+    padding: 2rem;
+    color: #999;
+    font-size: 0.9rem;
+}
+
+.code-graph-error {
+    color: #dc3545;
+}
+
+/* SQL 执行区 */
+.code-graph-sql-pane {
+    flex-shrink: 0;
+    border-top: 1px solid #e0e0e0;
+    padding: 8px 12px;
+    background: #fafafa;
+}
+
+.code-graph-sql-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+    font-size: 0.85rem;
+    font-weight: 500;
+}
+
+.code-graph-sql-warning {
+    font-size: 0.75rem;
+    color: #856404;
+    font-weight: normal;
+}
+
+.code-graph-sql-editor {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+}
+
+.code-graph-sql-input {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 6px 8px;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+    font-size: 0.85rem;
+    resize: vertical;
+    min-height: 60px;
+}
+
+.code-graph-sql-input:focus {
+    outline: none;
+    border-color: #1a73e8;
+    box-shadow: 0 0 0 2px rgba(26, 115, 232, 0.2);
+}
+
+/* 执行查询按钮与SQL输入框同一行，高度铺满输入框 */
+.code-graph-sql-exec-btn {
+    flex: 0 0 auto;
+    align-self: stretch;
+    white-space: nowrap;
+}
+
+/* 查询SQL管理 - code 标签样式 */
+#codeGraphQuerySqlList code {
+    font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+    font-size: 0.8rem;
+    background: #f5f5f5;
+    padding: 1px 4px;
+    border-radius: 3px;
+    color: #d6336c;
+}
+
+/* SQL 自动补全弹出框 */
+.sql-autocomplete-popup {
+    display: none;
+    position: fixed;
+    z-index: 100000;
+    background: white;
+    border: 1px solid #d0d0d0;
+    border-radius: 4px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    max-height: 250px;
+    overflow-y: auto;
+    min-width: 250px;
+    max-width: 450px;
+    font-size: 0.8rem;
+    font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+}
+
+.sql-ac-item {
+    display: flex;
+    align-items: center;
+    padding: 4px 8px;
+    cursor: pointer;
+    transition: background-color 0.1s;
+}
+
+.sql-ac-item:hover,
+.sql-ac-item.selected {
+    background-color: #e8f0fe;
+}
+
+.sql-ac-type {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 18px;
+    height: 18px;
+    border-radius: 3px;
+    font-size: 0.65rem;
+    font-weight: 700;
+    margin-right: 6px;
+    flex-shrink: 0;
+    color: white;
+}
+
+.sql-ac-type-keyword {
+    background: #6c757d;
+}
+
+.sql-ac-type-table {
+    background: #28a745;
+}
+
+.sql-ac-type-column {
+    background: #17a2b8;
+}
+
+.sql-ac-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sql-ac-more {
+    padding: 4px 8px;
+    color: #999;
+    font-size: 0.75rem;
+    text-align: center;
+    border-top: 1px solid #f0f0f0;
 }

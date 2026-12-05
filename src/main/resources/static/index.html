@@ -12,8 +12,15 @@
         <header class="header">
             <h1>Java All Call Graph Server</h1>
             <div class="header-info">
+                <span>运行模式: <span id="serverMode">-</span></span>
                 <span>输出根目录: <span id="outputRootPath">-</span></span>
+                <span>无主库索引: <span id="nodbStatus" style="cursor:help">-</span></span>
+                <button class="btn btn-small" onclick="releaseMemory()">释放内存</button>
+                <button class="btn btn-small" onclick="showGlobalParamsModal()" title="全局参数">全局参数</button>
+                <button class="btn btn-small" onclick="window.open('/mcp.html', '_blank')">MCP服务信息</button>
                 <button class="btn btn-small" onclick="openAppRootDirectory()">打开主目录</button>
+                <button class="btn btn-small" onclick="showAiAgentMcpConfigModal()">AI Agent配置MCP服务</button>
+                <button class="btn btn-small" onclick="showCompatPromptModal()">类/方法兼容性问题检测提示词模板</button>
             </div>
         </header>
 
@@ -38,12 +45,14 @@
                     <div class="panel-header">
                         <h2 id="projectTitle">项目详情</h2>
                         <div class="panel-actions">
-                            <button class="btn btn-success" onclick="executeAnalysis()">执行静态分析</button>
-                            <button class="btn btn-info" onclick="showExecutionRecordModal()">查询执行记录</button>
+                            <button class="btn btn-success" id="btnExecuteAnalysis" onclick="executeAnalysis()">执行静态分析</button>
+                            <button class="btn btn-primary" id="btnExecutionRecords" onclick="showExecutionRecordModal()">查询执行记录</button>
+                            <button class="btn btn-info" onclick="showCodeGraphModal()">查看代码图谱</button>
+                            <button class="btn btn-warning" id="btnCodeGraphQuerySql" onclick="showCodeGraphQuerySqlModal()">代码图谱查询SQL管理</button>
                             <button class="btn btn-secondary" onclick="openProjectLogDirectory()">打开日志目录</button>
-                            <button class="btn btn-secondary" onclick="editProject()">编辑</button>
-                            <button class="btn btn-danger" onclick="deleteProject()">删除</button>
-                            <button class="btn btn-secondary" onclick="copyProject()">复制</button>
+                            <button class="btn btn-secondary" id="btnEditProject" onclick="editProject()">编辑</button>
+                            <button class="btn btn-danger" id="btnDeleteProject" onclick="deleteProject()">删除</button>
+                            <button class="btn btn-secondary" id="btnCopyProject" onclick="copyProject()">复制</button>
                         </div>
                     </div>
                     <div class="panel-body">
@@ -52,8 +61,19 @@
                             <span id="detailProjectId" class="value"></span>
                         </div>
                         <div class="info-row">
+                            <span class="label">执行模式:</span>
+                            <span id="detailProjectMode" class="value"></span>
+                        </div>
+                        <div id="projectReadonlyTip" class="text-muted hidden" style="margin: 0.5rem 0;">
+                            跨模式项目：当前服务模式与该项目的执行模式不一致，项目为只读状态，写操作按钮已禁用。
+                        </div>
+                        <div class="info-row">
                             <span class="label">描述:</span>
                             <span id="detailDescription" class="value"></span>
+                        </div>
+                        <div class="info-row">
+                            <span class="label">应用名称:</span>
+                            <span id="detailAppName" class="value"></span>
                         </div>
                         <div class="info-row">
                             <span class="label">项目根目录:</span>
@@ -69,7 +89,7 @@
                     <div class="template-section">
                         <div class="section-header">
                             <h3>模板列表</h3>
-                            <button class="btn btn-primary" onclick="showCreateTemplateModal()">新建模板</button>
+                            <button class="btn btn-primary" id="btnCreateTemplate" onclick="showCreateTemplateModal()">新建模板</button>
                         </div>
                         <div id="templateList" class="template-list"></div>
                     </div>
@@ -140,6 +160,10 @@
                         <input type="text" id="createProjectDescription" class="form-control" placeholder="请输入项目描述">
                     </div>
                     <div class="form-group">
+                        <label>应用名称 <span class="text-muted">(非必填，默认值为"jacg"，项目对应的应用名称，决定数据库表的名称后缀，项目创建后不允许修改，仅允许字母、数字、下划线)</span></label>
+                        <input type="text" id="createAppName" class="form-control" placeholder="默认: jacg">
+                    </div>
+                    <div class="form-group">
                         <label>项目根目录 <span class="text-muted">(非必填，被解析的代码对应项目的根目录)</span></label>
                         <input type="text" id="createProjectRootDir" class="form-control" placeholder="例如: D:\projects\my-project">
                     </div>
@@ -178,6 +202,109 @@
                         <input type="text" id="copyTemplateDescription" class="form-control">
                     </div>
                 </div>
+                <!-- AI Agent 配置 MCP 服务（标签页：后续可扩展其他 AI Agent） -->
+                <div id="mcpConfigForm" class="modal-form hidden">
+                    <div class="modal-tab-bar">
+                        <div class="modal-tab active" data-agent-tab="claude-code" onclick="switchMcpAgentTab('claude-code')">在 Claude Code 项目目录中配置 MCP 服务</div>
+                        <!-- 其他 AI Agent 标签页在此扩展 -->
+                    </div>
+                    <!-- 标签页内容：Claude Code -->
+                    <div id="mcpAgentTabClaudeCode" class="modal-tab-content active">
+                        <div class="form-group">
+                            <label>Claude Code 项目目录完整路径</label>
+                            <input type="text" id="mcpProjectDir" class="form-control" placeholder="例如: D:\projects\my-ai-project">
+                        </div>
+                        <div class="form-tip">
+                            将写入：<b>.mcp.json</b>（mcpServers.jacg-server，type=sse，地址为本服务 http://127.0.0.1:&lt;端口&gt;/mcp/sse）与
+                            <b>.claude\settings.local.json</b>（permissions.allow 增加 mcp__jacg-server__*、enabledMcpjsonServers、enableAllProjectMcpServers）。
+                            不存在则创建、同名配置覆盖更新、无关配置保留、非法 JSON 不覆盖。
+                        </div>
+                        <div id="mcpConfigResult" class="form-tip" style="white-space: pre-wrap;"></div>
+                    </div>
+                </div>
+                <!-- 类/方法兼容性问题检测提示词模板 -->
+                <div id="compatPromptForm" class="modal-form hidden">
+                    <div class="form-group">
+                        <label>检测级别</label>
+                        <label style="margin-right:16px;display:inline-block;">
+                            <input type="radio" name="compatLevel" value="class" checked onchange="onCompatLevelChange()"> 类级兼容性问题检测
+                        </label>
+                        <label style="display:inline-block;">
+                            <input type="radio" name="compatLevel" value="method" onchange="onCompatLevelChange()"> 方法级兼容性问题检测
+                        </label>
+                    </div>
+                    <div class="form-group">
+                        <label>需要检测的目录/文件 <span class="text-muted">（必填；每行一个，支持 jar/war/class 文件、目录或 tar.gz/zip；需包含应用 jar 与依赖库；目录会递归扫描，lib/WEB-INF/lib/BOOT-INF/lib 在目录内无需重复填写；fat jar 可只填应用 jar）</span></label>
+                        <textarea id="compatDetectDirs" class="form-control compat-single-line-input" rows="1" placeholder="每行一个路径，例如 D:\projects\app、D:\projects\app\lib" oninput="refreshCompatPrompt()"></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label>项目类范围判断方式 <span class="text-muted">(选择一种；不需要用户写表达式，AI 会根据所选方式生成 project_class_scope.av)</span></label>
+                        <select id="compatScopeMode" class="form-control" onchange="refreshCompatPrompt()">
+                            <option value="auto">自动识别（war / Spring Boot / 目录部署）</option>
+                            <option value="dir">按应用 jar 所在目录名</option>
+                            <option value="package">按项目类包名前缀</option>
+                            <option value="jar">按应用 jar 文件名</option>
+                            <option value="mixed">混合（目录名 + 包名 + jar 名）</option>
+                            <option value="ai">由 AI 根据项目结构判断</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>应用 jar 所在目录名 <span class="text-muted">(选择“目录名/混合”时填写；每行一个，如 apps、deploy)</span></label>
+                        <textarea id="compatScopeDirNames" class="form-control compat-single-line-input" rows="1" oninput="refreshCompatPrompt()"></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label>项目类包名前缀 <span class="text-muted">(选择“包名/混合”时填写；每行一个，如 cn.example.project、cn.example.project2)</span></label>
+                        <textarea id="compatScopePackagePrefixes" class="form-control compat-single-line-input" rows="1" oninput="refreshCompatPrompt()"></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label>应用 jar 文件名特征 <span class="text-muted">(选择“jar 名/混合”时填写；每行一个，如 *-app.jar、myapp-*.jar)</span></label>
+                        <textarea id="compatScopeJarNames" class="form-control compat-single-line-input" rows="1" oninput="refreshCompatPrompt()"></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label>补充说明（自然语言） <span class="text-muted">(可选；例如“lib 下的 cn.example 组件不算项目类”“war 和 boot 包自动识别”)</span></label>
+                        <textarea id="compatScopeCustomDesc" class="form-control" rows="2" oninput="refreshCompatPrompt()"></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label>组织内部包前缀（可选） <span class="text-muted">(每行一个；仅用于“组织内部组件”标签与噪音保护，不决定项目类范围；通常只填组织级前缀，如 cn.example)</span></label>
+                        <textarea id="compatPackagePrefixes" class="form-control compat-single-line-input" rows="1" oninput="refreshCompatPrompt()"></textarea>
+                    </div>
+                    <div class="form-group" id="compatJdkGroup">
+                        <label>JDK 目录 <span class="text-muted">(独立输入框；类级/方法级解析均必填；为空时自动使用服务端记录的上次解析JDK环境库，无记录则需手工提供JDK目录)</span></label>
+                        <select id="compatJdkSelect" class="form-control" onchange="onCompatJdkSelectChange()" style="margin-bottom:6px;">
+                            <option value="">选择服务端已生成的 JDK 环境库（可选）</option>
+                        </select>
+                        <!-- JDK目录独立单行输入框（默认高度为一行文字高度） -->
+                        <input type="text" id="compatJdkDir" class="form-control" placeholder="例如 C:\program-dir\java\jdk-21.0.4+7（类级/方法级均必填）" oninput="refreshCompatPrompt()">
+                        <div style="margin-top:6px;">
+                            <button type="button" class="btn btn-secondary btn-small" id="compatFillLastJdkBtn" onclick="fillLastJdk()">填入上次解析的JDK</button>
+                        </div>
+                        <div class="form-tip" id="compatJdkHint">正在读取服务端JDK环境库信息...</div>
+                    </div>
+                    <div class="form-group">
+                        <label>老应用（可选，升级基线） <span class="text-muted">(每行一个路径；tar.gz/目录/jar；只查当前包可留空)</span></label>
+                        <textarea id="compatOldApp" class="form-control compat-single-line-input" rows="1" placeholder="例如 D:\projects\old-package.tar.gz" oninput="refreshCompatPrompt()"></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label>本次会重新编译的项目类（可选） <span class="text-muted">(与项目类规则同一套表达式；命中类的引用发起记录跳过检查；只跳过发起方，不改变项目类范围)</span></label>
+                        <textarea id="compatSkipCompiledScope" class="form-control" rows="2" placeholder="例如 string.equalsAny(outer_dir_name, 'apps')；留空表示不跳过" oninput="refreshCompatPrompt()"></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label>深挖范围（可选） <span class="text-muted">(默认不做；会增加耗时)</span></label>
+                        <select id="compatDeepDive" class="form-control" onchange="refreshCompatPrompt()">
+                            <option value="">不做深挖</option>
+                            <option value="review">review（人工确认单元）</option>
+                            <option value="all">all（全部链非空单元）</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>项目名称 <span class="text-muted">(可选，用于生成项目描述；默认取检测目录名)</span></label>
+                        <input type="text" id="compatProjectName" class="form-control" oninput="refreshCompatPrompt()">
+                    </div>
+                    <div class="form-group">
+                        <label>生成的提示词 <span class="text-muted">(只读，点击下方按钮复制)</span></label>
+                        <textarea id="compatPromptText" class="form-control" rows="12" readonly style="font-family:Consolas,monospace;font-size:12px;"></textarea>
+                    </div>
+                </div>
             </div>
             <div class="modal-footer">
                 <button class="btn btn-secondary" onclick="closeModal()">取消</button>
@@ -204,8 +331,8 @@
                     <div class="form-group">
                         <label>调用链方向</label>
                         <select id="templateDirection" class="form-control" onchange="updateEntryPointLabel(); onDefaultTemplateDirectionChange()">
-                            <option value="caller">向下调用链</option>
-                            <option value="callee">向上调用链</option>
+                            <option value="4caller">向下调用链</option>
+                            <option value="4callee">向上调用链</option>
                         </select>
                     </div>
                     <div class="form-group">
@@ -246,14 +373,14 @@
                     <div class="form-group">
                         <label>调用链方向</label>
                         <select id="editTemplateDirection" class="form-control" onchange="updateEditEntryPointLabel()">
-                            <option value="caller">向下调用链</option>
-                            <option value="callee">向上调用链</option>
+                            <option value="4caller">向下调用链</option>
+                            <option value="4callee">向上调用链</option>
                         </select>
                     </div>
                     <div class="form-group" id="editDefaultTemplateInfoGroup" style="display: none;">
                         <div class="config-tip-box">
                             <span class="config-tip-icon">ℹ️</span>
-                            <span class="config-tip-text">默认模板的入口类/方法配置不允许修改（执行时由MCP工具指定）</span>
+                            <span class="config-tip-text">默认模板的入口类/方法和关键字配置不允许修改（执行时由MCP工具指定）</span>
                         </div>
                     </div>
                     <div class="form-group">
@@ -413,6 +540,24 @@
         </div>
     </div>
 
+    <!-- 全局参数模态框 -->
+    <div id="globalParamsModal" class="modal hidden">
+        <div class="modal-content" style="max-width: 900px; width: 92%;">
+            <div class="modal-header">
+                <h3>全局参数</h3>
+                <button class="modal-close" onclick="closeGlobalParamsModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted">可编辑参数保存后立即生效；只读参数由启动配置/JVM 决定，修改需重启。</p>
+                <div id="globalParamsList">加载中...</div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" onclick="closeGlobalParamsModal()">取消</button>
+                <button class="btn btn-primary" onclick="saveGlobalParams()">保存</button>
+            </div>
+        </div>
+    </div>
+
     <!-- 模板数据库配置提示模板（静态元素） -->
     <template id="templateDbConfigTipTemplate">
         <div class="config-tip-box">
@@ -428,7 +573,9 @@
     <script src="js/app-config.js"></script>
     <script src="js/app-project.js"></script>
     <script src="js/app-template.js"></script>
+    <script src="js/app-code-graph.js"></script>
     <script src="js/app-modal.js"></script>
+    <script src="js/app-compat-tools.js"></script>
 
     <!-- Toast通知容器 -->
     <div id="toastContainer" class="toast-container"></div>
@@ -502,5 +649,92 @@
             </div>
         </div>
     </div>
+
+    <!-- 代码图谱数据浏览模态框 -->
+    <div id="codeGraphModal" class="modal hidden">
+        <div class="modal-content code-graph-modal-content">
+            <div class="modal-header">
+                <h3 id="codeGraphModalTitle">代码图谱</h3>
+                <button class="modal-close" onclick="closeCodeGraphModal()">&times;</button>
+            </div>
+            <div class="modal-body code-graph-body">
+                <!-- 上方区域：左上表名导航 + 右上结果网格 -->
+                <div class="code-graph-top">
+                    <!-- 左上：表名导航 -->
+                    <div class="code-graph-sidebar">
+                        <div class="code-graph-filter">
+                            <input type="text" id="codeGraphTableFilter" class="form-control" placeholder="过滤表名..." oninput="filterCodeGraphTables(this.value)">
+                            <button class="btn btn-sm btn-secondary code-graph-refresh-btn" onclick="refreshCodeGraphCache()" title="刷新表列表">↻</button>
+                        </div>
+                        <div id="codeGraphTableList" class="code-graph-table-list"></div>
+                    </div>
+                    <!-- 右上：结果网格 -->
+                    <div class="code-graph-result">
+                        <div id="codeGraphResultHeader" class="code-graph-result-header">
+                            <div class="code-graph-result-title-wrap">
+                                <span id="codeGraphResultTitle" class="code-graph-result-title">请选择表</span>
+                                <a id="codeGraphViewDdlLink" class="code-graph-view-ddl" onclick="showCodeGraphDdl()" title="查看建表语句" style="display:none;">建表语句</a>
+                            </div>
+                            <span id="codeGraphSqlInfo" class="code-graph-sql-info"></span>
+                        </div>
+                        <div id="codeGraphResultGrid" class="code-graph-result-grid">
+                            <div class="code-graph-empty">请从左侧选择一张表查看数据</div>
+                        </div>
+                        <div id="codeGraphPagination" class="code-graph-pagination"></div>
+                    </div>
+                </div>
+                <!-- 下方：SQL 执行区 -->
+                <div class="code-graph-sql-pane">
+                    <div class="code-graph-sql-header">
+                        <span>SQL查询</span>
+                        <span class="code-graph-sql-warning">⚠ 仅允许执行 SELECT 查询语句</span>
+                    </div>
+                    <div class="code-graph-sql-editor">
+                        <textarea id="codeGraphSqlInput" class="code-graph-sql-input" placeholder="输入SELECT语句后点击执行查询...（支持自动补全：输入关键字/表名/表名.列名，Ctrl+Space手动触发）" rows="3" autocomplete="off" spellcheck="false"></textarea>
+                        <button class="btn btn-primary btn-sm code-graph-sql-exec-btn" onclick="executeCodeGraphQuery()">执行查询</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 代码图谱建表语句展示模态框 -->
+    <div id="codeGraphDdlModal" class="modal hidden">
+        <div class="modal-content modal-content-large">
+            <div class="modal-header">
+                <h3 id="codeGraphDdlModalTitle">建表语句</h3>
+                <button class="modal-close" onclick="closeCodeGraphDdlModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <pre id="codeGraphDdlContent" class="code-graph-ddl-content"></pre>
+            </div>
+        </div>
+    </div>
+
+    <!-- 代码图谱查询SQL管理模态框 -->
+    <div id="codeGraphQuerySqlModal" class="modal hidden">
+        <div class="modal-content modal-content-large">
+            <div class="modal-header">
+                <h3 id="codeGraphQuerySqlModalTitle">代码图谱查询SQL管理</h3>
+                <button class="modal-close" onclick="closeCodeGraphQuerySqlModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="query-condition">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>场景关键字</label>
+                            <input type="text" id="codeGraphQuerySqlKeyword" class="form-control" placeholder="输入场景关键字过滤">
+                        </div>
+                        <div class="form-group">
+                            <button class="btn btn-primary" onclick="loadCodeGraphQuerySqlList()">查询</button>
+                        </div>
+                    </div>
+                </div>
+                <div id="codeGraphQuerySqlList" class="record-list"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- §四：写功能已移除，编辑子模态框已删除（后端无 PUT/DELETE 端点，列表只读） -->
 </body>
 </html>

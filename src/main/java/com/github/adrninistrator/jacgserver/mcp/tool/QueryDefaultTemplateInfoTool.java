@@ -4,7 +4,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.adrninistrator.jacgserver.constant.Constants;
+import com.github.adrninistrator.jacgserver.enums.McpParamEnum;
 import com.github.adrninistrator.jacgserver.enums.McpToolEnum;
+import com.github.adrninistrator.jacgserver.mcp.McpMessages;
+import com.github.adrninistrator.jacgserver.mcp.McpResultFields;
 import com.github.adrninistrator.jacgserver.mcp.McpToolDefinition;
 import com.github.adrninistrator.jacgserver.mcp.McpToolHandler;
 import com.github.adrninistrator.jacgserver.mcp.McpToolHelper;
@@ -41,20 +44,20 @@ public class QueryDefaultTemplateInfoTool implements McpToolHandler {
         return new McpToolDefinition(McpToolEnum.QUERY_DEFAULT_TEMPLATE_INFO,
                 "查询项目下的默认模板信息，向上与向下的默认模板都返回。" +
                 "仅返回默认模板信息，不返回非默认模板。")
-                .addProperty("project_id", "string", "项目ID", true);
+                .addProperty(McpParamEnum.PROJECT_ID, "string", "项目ID", true);
     }
 
     @Override
     public JsonNode handle(JsonNode arguments) {
-        String projectId = arguments.has("project_id") ? arguments.get("project_id").asText() : null;
+        String projectId = McpToolHelper.getStringArg(arguments, McpParamEnum.PROJECT_ID);
         if (projectId == null || projectId.trim().isEmpty()) {
-            return McpToolHelper.createErrorResult("项目ID不能为空");
+            return McpToolHelper.createOperationFailResult(McpMessages.PROJECT_ID_EMPTY);
         }
 
         try {
             // 检查项目是否存在
             if (!projectService.projectExists(projectId)) {
-                return McpToolHelper.createQueryFailResult("项目不存在: " + projectId);
+                return McpToolHelper.createOperationFailResult(McpMessages.PROJECT_NOT_FOUND + projectId);
             }
 
             ObjectNode data = objectMapper.createObjectNode();
@@ -62,44 +65,44 @@ public class QueryDefaultTemplateInfoTool implements McpToolHandler {
             // 获取项目下所有模板
             List<TemplateVO> templates = templateService.listTemplates(projectId);
 
-            // 查找向上默认模板
-            TemplateVO calleeTemplate = null;
-            TemplateVO callerTemplate = null;
+            // 查找向上默认模板（4callee）
+            TemplateVO template4Callee = null;
+            TemplateVO template4Caller = null;
             for (TemplateVO template : templates) {
                 if (Boolean.TRUE.equals(template.getDefaultTemplate())) {
-                    if (Constants.DIRECTION_CALLEE.equals(template.getDirection())) {
-                        calleeTemplate = template;
-                    } else if (Constants.DIRECTION_CALLER.equals(template.getDirection())) {
-                        callerTemplate = template;
+                    if (Constants.DIRECTION_4CALLEE.equals(template.getDirection())) {
+                        template4Callee = template;
+                    } else if (Constants.DIRECTION_4CALLER.equals(template.getDirection())) {
+                        template4Caller = template;
                     }
                 }
             }
 
-            // 构建向上默认模板数据
-            ObjectNode calleeNode = objectMapper.createObjectNode();
-            calleeNode.put("exists", calleeTemplate != null);
-            if (calleeTemplate != null) {
-                calleeNode.put("templateId", calleeTemplate.getTemplateId());
-                calleeNode.put("description", calleeTemplate.getDescription() != null ? calleeTemplate.getDescription() : "");
+            // 构建向上默认模板（4callee）数据
+            ObjectNode node4Callee = objectMapper.createObjectNode();
+            node4Callee.put(McpResultFields.FOUND, template4Callee != null);
+            if (template4Callee != null) {
+                node4Callee.put(McpResultFields.TEMPLATE_ID, template4Callee.getTemplateId());
+                node4Callee.put(McpResultFields.DESCRIPTION, template4Callee.getDescription() != null ? template4Callee.getDescription() : "");
             }
-            data.set("calleeTemplate", calleeNode);
+            data.set(McpResultFields.TEMPLATE_4CALLEE, node4Callee);
 
-            // 构建向下默认模板数据
-            ObjectNode callerNode = objectMapper.createObjectNode();
-            callerNode.put("exists", callerTemplate != null);
-            if (callerTemplate != null) {
-                callerNode.put("templateId", callerTemplate.getTemplateId());
-                callerNode.put("description", callerTemplate.getDescription() != null ? callerTemplate.getDescription() : "");
+            // 构建向下默认模板（4caller）数据
+            ObjectNode node4Caller = objectMapper.createObjectNode();
+            node4Caller.put(McpResultFields.FOUND, template4Caller != null);
+            if (template4Caller != null) {
+                node4Caller.put(McpResultFields.TEMPLATE_ID, template4Caller.getTemplateId());
+                node4Caller.put(McpResultFields.DESCRIPTION, template4Caller.getDescription() != null ? template4Caller.getDescription() : "");
             }
-            data.set("callerTemplate", callerNode);
+            data.set(McpResultFields.TEMPLATE_4CALLER, node4Caller);
 
             ObjectNode response = objectMapper.createObjectNode();
-            response.put("success", true);
-            response.set("data", data);
+            response.put(McpResultFields.SUCCESS, true);
+            response.set(McpResultFields.DATA, data);
 
             return McpToolHelper.createJsonResult(response);
         } catch (Exception e) {
-            return McpToolHelper.createErrorResult(e.getMessage());
+            return McpToolHelper.createErrorResult(McpToolHelper.message(e));
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.github.adrninistrator.jacgserver.controller;
 
+import com.github.adrninistrator.jacgserver.constant.Constants;
 import com.github.adrninistrator.jacgserver.model.dto.ProjectDTO;
 import com.github.adrninistrator.jacgserver.model.vo.ProjectVO;
 import com.github.adrninistrator.jacgserver.model.vo.ResponseResult;
@@ -57,6 +58,9 @@ public class ProjectController {
      */
     @PostMapping
     public ResponseResult createProject(@RequestBody ProjectDTO projectDTO) {
+        if (projectDTO.getAppName() == null || projectDTO.getAppName().trim().isEmpty()) {
+            projectDTO.setAppName(Constants.APP_NAME_DEFAULT_VALUE);
+        }
         ProjectVO project = projectService.createProject(projectDTO);
         return ResponseUtil.success(project);
     }

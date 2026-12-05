@@ -1,6 +1,7 @@
 package com.github.adrninistrator.jacgserver.util;
 
 import com.adrninistrator.jacg.conf.ConfigureWrapper;
+import com.adrninistrator.jacg.conf.enums.ConfigCompatKeyEnum;
 import com.adrninistrator.jacg.conf.enums.ConfigDbKeyEnum;
 import com.adrninistrator.jacg.conf.enums.ConfigKeyEnum;
 import com.adrninistrator.jacg.conf.enums.OtherConfigFileUseListEnum;
@@ -174,6 +175,16 @@ public class ConfigReaderUtil {
             }
         }
         dto.setDbConfig(dbConfig);
+
+        // 读取兼容性检查配置（ConfigCompatKeyEnum，独立文件 compat.properties）（useConfig=false，仅读取配置参数）
+        Map<String, Object> compatConfig = new HashMap<>();
+        for (ConfigCompatKeyEnum configKey : ConfigCompatKeyEnum.values()) {
+            Object value = wrapper.getMainConfig(configKey, USE_CONFIG_FALSE);
+            if (value != null) {
+                compatConfig.put(configKey.name(), value.toString());
+            }
+        }
+        dto.setCompatConfig(compatConfig);
 
         // 读取List配置（useConfig=false，仅读取配置参数）
         Map<String, List<String>> listConfig = new HashMap<>();

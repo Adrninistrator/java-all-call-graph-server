@@ -1,5 +1,8 @@
 package com.github.adrninistrator.jacgserver.controller;
 
+import com.github.adrninistrator.jacgserver.config.ServerModeService;
+import com.github.adrninistrator.jacgserver.constant.ErrorCode;
+import com.github.adrninistrator.jacgserver.enums.ServerModeEnum;
 import com.github.adrninistrator.jacgserver.model.vo.ExecutionVO;
 import com.github.adrninistrator.jacgserver.model.vo.ResponseResult;
 import com.github.adrninistrator.jacgserver.service.ExecuteService;
@@ -18,6 +21,9 @@ import java.util.Map;
 
 /**
  * 执行控制器
+ * <p>
+ * 常规分析与模板执行仅 analysis 模式可用；compat 模式返回不支持。
+ * 执行状态/日志等只读接口保持可用。
  *
  * @author adrninistrator
  * @since 1.0.0
@@ -29,11 +35,18 @@ public class ExecuteController {
     @Autowired
     private ExecuteService executeService;
 
+    @Autowired
+    private ServerModeService serverModeService;
+
     /**
      * 执行静态分析
      */
     @PostMapping("/projects/{projectId}/execute/analysis")
     public ResponseResult executeAnalysis(@PathVariable String projectId) {
+        ResponseResult modeError = checkAnalysisMode();
+        if (modeError != null) {
+            return modeError;
+        }
         ExecutionVO execution = executeService.executeAnalysis(projectId);
         return ResponseUtil.success(execution);
     }
@@ -43,6 +56,10 @@ public class ExecuteController {
      */
     @PostMapping("/projects/{projectId}/templates/{templateId}/execute/callgraph")
     public ResponseResult executeCallGraph(@PathVariable String projectId, @PathVariable String templateId) {
+        ResponseResult modeError = checkAnalysisMode();
+        if (modeError != null) {
+            return modeError;
+        }
         ExecutionVO execution = executeService.executeCallGraph(projectId, templateId);
         return ResponseUtil.success(execution);
     }
@@ -52,6 +69,10 @@ public class ExecuteController {
      */
     @PostMapping("/projects/{projectId}/templates/{templateId}/execute/findstack")
     public ResponseResult executeFindStack(@PathVariable String projectId, @PathVariable String templateId) {
+        ResponseResult modeError = checkAnalysisMode();
+        if (modeError != null) {
+            return modeError;
+        }
         ExecutionVO execution = executeService.executeFindStack(projectId, templateId);
         return ResponseUtil.success(execution);
     }
@@ -108,5 +129,16 @@ public class ExecuteController {
         Map<String, Object> data = new HashMap<>();
         data.put("logs", logs);
         return ResponseUtil.success(data);
+    }
+
+    /**
+     * 常规分析/模板执行仅 analysis 模式可用；compat 模式返回不支持。
+     */
+    private ResponseResult checkAnalysisMode() {
+        if (serverModeService.getMode() != ServerModeEnum.ANALYSIS) {
+            return ResponseUtil.error(ErrorCode.BAD_REQUEST,
+                    "常规分析与模板执行仅在 analysis 模式可用；当前 server.mode=" + serverModeService.getModeValue());
+        }
+        return null;
     }
 }

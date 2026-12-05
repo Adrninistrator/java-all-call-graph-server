@@ -19,12 +19,12 @@
     <Appenders>
         <!-- 控制台输出 -->
         <Console name="console" target="SYSTEM_OUT">
-            <PatternLayout pattern="${LOG_PATTERN}" />
+            <PatternLayout charset="UTF-8" pattern="${LOG_PATTERN}" />
         </Console>
 
         <!-- java-all-call-graph-server本身的日志文件 -->
         <File name="serverFile" fileName="${LOG_DIR}/java-all-call-graph-server.log">
-            <PatternLayout pattern="${LOG_PATTERN}" />
+            <PatternLayout charset="UTF-8" pattern="${LOG_PATTERN}" />
         </File>
     </Appenders>
 

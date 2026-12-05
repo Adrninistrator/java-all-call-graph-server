@@ -34,7 +34,7 @@ public class CallGraphExecutionRecord implements Serializable {
     private String templateId;
 
     /**
-     * 调用链方向：caller / callee
+     * 调用链方向：4caller / 4callee
      */
     private String direction;
 

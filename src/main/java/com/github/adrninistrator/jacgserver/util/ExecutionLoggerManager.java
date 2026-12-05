@@ -11,6 +11,7 @@ import org.apache.logging.log4j.core.config.LoggerConfig;
 import org.apache.logging.log4j.core.layout.PatternLayout;
 
 import java.io.File;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -62,9 +63,10 @@ public class ExecutionLoggerManager {
         LoggerContext loggerContext = (LoggerContext) LogManager.getContext(false);
         Configuration config = loggerContext.getConfiguration();
 
-        // 创建布局
+        // 创建布局（显式指定UTF-8，避免Windows下JDK默认编码为GBK时日志文件编码不一致）
         Layout<String> layout = PatternLayout.newBuilder()
                 .withPattern(LOG_PATTERN)
+                .withCharset(StandardCharsets.UTF_8)
                 .build();
 
         // 创建唯一的Appender名称

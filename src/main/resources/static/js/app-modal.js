@@ -16,6 +16,8 @@ let currentExecId = null;
 function closeModal() {
     document.getElementById('modal').classList.add('hidden');
     document.getElementById('modalHeaderActions').innerHTML = '';
+    // 恢复确认按钮默认文案（提示词模板等模态框会临时改为其他文案）
+    document.getElementById('modalConfirm').textContent = '确定';
     hideAllModalForms();
 }
 
@@ -168,6 +170,10 @@ async function pollExecutionStatus(execId) {
 function showExecutionRecordModal() {
     if (!currentProject) {
         showToast('请先选择项目', 'warning');
+        return;
+    }
+    if (!isAnalysisMode()) {
+        showToast('兼容性分析模式不支持该功能，请以 analysis 模式启动后使用', 'warning');
         return;
     }
     
@@ -576,7 +582,7 @@ function renderTemplateExecutionRecordList(data) {
         
         html += '<tr>';
         html += `<td>${escapeHtml(record.execId || '-')}</td>`;
-        html += `<td>${record.direction === 'caller' ? '向下' : '向上'}</td>`;
+        html += `<td>${record.direction === '4caller' ? '向下' : '向上'}</td>`;
         html += `<td title="${escapeHtml(entryMethodsFull.replace(/\n/g, '&#10;'))}">${escapeHtml(entryMethodsShort.replace(/\n/g, '<br>'))}</td>`;
         if (currentTemplateRecordType === 'findstack') {
             html += `<td title="${escapeHtml(keywordsFull.replace(/\n/g, '&#10;'))}">${escapeHtml(keywordsShort.replace(/\n/g, '<br>'))}</td>`;
@@ -680,7 +686,7 @@ async function showTemplateExecutionRecordDetail(id, type) {
                     <tr><th>执行ID</th><td>${escapeHtml(record.execId || '-')}</td></tr>
                     <tr><th>项目ID</th><td>${escapeHtml(record.projectId)}</td></tr>
                     <tr><th>模板ID</th><td>${escapeHtml(record.templateId)}</td></tr>
-                    <tr><th>调用链方向</th><td>${record.direction === 'caller' ? '向下调用链' : '向上调用链'}</td></tr>
+                    <tr><th>调用链方向</th><td>${record.direction === '4caller' ? '向下调用链' : '向上调用链'}</td></tr>
                     <tr><th>入口类/方法列表</th><td class="jar-files-list">${entryMethodsHtml}</td></tr>
                     ${type === 'findstack' ? `<tr><th>关键字列表</th><td class="jar-files-list">${keywordsHtml}</td></tr>` : ''}
                     <tr><th>开始时间</th><td>${formatDateTime(record.startTime)}</td></tr>

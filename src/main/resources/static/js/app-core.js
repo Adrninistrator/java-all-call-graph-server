@@ -8,6 +8,8 @@ const API_BASE = '/api/v1';
 
 // 当前状态
 let currentProject = null;
+// 当前服务启动模式（analysis/compat），用于判断项目是否可写
+let currentServerMode = 'analysis';
 let currentTemplate = null;
 let configDefinitions = null;          // 项目配置定义
 let templateConfigDefinitions = null;  // 模板配置定义
@@ -113,11 +115,16 @@ function closeElConfigErrorModal() {
 
 /**
  * HTML转义
+ * 引号使用 HTML 实体（&quot; / &#39;）转义，使其在文本内容与属性值（title="..."、data-*）上下文均正确，
+ * 避免在双引号属性中因反斜杠非 HTML 转义符导致属性提前关闭（属性注入/XSS）。
  */
 function escapeHtml(text) {
+    if (text === null || text === undefined) {
+        return '';
+    }
     const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML.replace(/'/g, "\\'").replace(/"/g, '\\"');
+    div.textContent = String(text);
+    return div.innerHTML.replace(/'/g, '&#39;').replace(/"/g, '&quot;');
 }
 
 /**
@@ -167,6 +174,90 @@ function getStatusText(status) {
 /**
  * 加载输出根目录
  */
+async function loadServerMode() {
+    try {
+        const response = await fetch(`${API_BASE}/system/mode`);
+        const result = await response.json();
+        if (result.code === 200 && result.data) {
+            const mode = result.data.mode || '-';
+            currentServerMode = mode;
+            const text = mode === 'compat' ? 'compat（兼容性分析）' : (mode === 'analysis' ? 'analysis（常规分析）' : mode);
+            document.getElementById('serverMode').textContent = text;
+            // 模式就绪后刷新项目列表（列表渲染依赖当前模式判断只读）
+            if (typeof loadProjects === 'function') {
+                loadProjects();
+            }
+        }
+    } catch (error) {
+        console.error('加载启动模式失败', error);
+    }
+}
+
+/**
+ * 打开全局参数页面（可编辑 + 只读）
+ */
+async function showGlobalParamsModal() {
+    const modal = document.getElementById('globalParamsModal');
+    const container = document.getElementById('globalParamsList');
+    container.innerHTML = '<div class="text-muted">加载中...</div>';
+    modal.classList.remove('hidden');
+    try {
+        const response = await fetch(`${API_BASE}/system/global-params`);
+        const result = await response.json();
+        if (result.code !== 200 || !result.data) {
+            container.innerHTML = '<div class="text-muted">加载失败: ' + escapeHtml(result.message || '') + '</div>';
+            return;
+        }
+        const params = result.data.params || [];
+        container.innerHTML = '<table class="global-params-table"><thead><tr><th>参数</th><th>值</th><th>说明</th></tr></thead><tbody>' +
+            params.map(p => {
+                const key = escapeHtml(p.key);
+                const value = escapeHtml(p.value == null ? '' : String(p.value));
+                const valueCell = p.editable
+                    ? `<input class="form-control" data-global-key="${key}" value="${value}">`
+                    : `<code>${value || '-'}</code> <span class="text-muted">(只读)</span>`;
+                return `<tr><td><code>${key}</code><div class="text-muted">${escapeHtml(p.label || '')}</div></td>` +
+                    `<td>${valueCell}</td><td class="text-muted">${escapeHtml(p.description || '')}</td></tr>`;
+            }).join('') + '</tbody></table>';
+    } catch (error) {
+        console.error('加载全局参数失败', error);
+        container.innerHTML = '<div class="text-muted">加载失败: ' + escapeHtml(error.message) + '</div>';
+    }
+}
+
+function closeGlobalParamsModal() {
+    document.getElementById('globalParamsModal').classList.add('hidden');
+}
+
+async function saveGlobalParams() {
+    const inputs = document.querySelectorAll('#globalParamsList input[data-global-key]');
+    const params = {};
+    inputs.forEach(input => {
+        params[input.dataset.globalKey] = input.value.trim();
+    });
+    if (Object.keys(params).length === 0) {
+        showToast('没有可编辑参数', 'info');
+        return;
+    }
+    try {
+        const response = await fetch(`${API_BASE}/system/global-params`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(params)
+        });
+        const result = await response.json();
+        if (result.code === 200) {
+            closeGlobalParamsModal();
+            showToast('全局参数已保存并生效', 'success');
+        } else {
+            showToast(result.message || '保存失败', 'error');
+        }
+    } catch (error) {
+        console.error('保存全局参数失败', error);
+        showToast('保存失败: ' + error.message, 'error');
+    }
+}
+
 async function loadOutputRootPath() {
     try {
         const response = await fetch(`${API_BASE}/system/output-root-path`);
@@ -176,6 +267,131 @@ async function loadOutputRootPath() {
         }
     } catch (error) {
         console.error('加载输出根目录失败', error);
+    }
+}
+
+/**
+ * 加载无主库查询索引状态（当前选中项目）
+ */
+/** 跨模式项目只读时，写操作按钮的提示文案 */
+const READONLY_BUTTON_TIP = '跨模式项目只读，禁止写操作';
+
+/**
+ * 移除 disabled 按钮的外层提示包裹（如果存在）
+ */
+function unwrapDisabledTip(button) {
+    const wrapper = button && button.parentElement;
+    if (wrapper && wrapper.classList && wrapper.classList.contains('btn-disabled-tip')) {
+        wrapper.parentNode.insertBefore(button, wrapper);
+        wrapper.parentNode.removeChild(wrapper);
+    }
+}
+
+/**
+ * 禁用/启用按钮，并在禁用时提供可显示的悬浮提示。
+ * 浏览器通常不展示 disabled 按钮自身的 title，因此用外层 span 承载 title，
+ * 并让按钮 pointer-events:none，使鼠标事件落到外层 span 上。
+ */
+function setDisabledWithTip(button, disabled, tip) {
+    if (!button) {
+        return;
+    }
+    if (!disabled) {
+        button.disabled = false;
+        button.title = '';
+        unwrapDisabledTip(button);
+        return;
+    }
+    button.disabled = true;
+    const message = tip || READONLY_BUTTON_TIP;
+    button.title = message;
+    // 隐藏的按钮不包裹，避免 flex gap 产生额外占位
+    if (button.style.display === 'none') {
+        return;
+    }
+    let wrapper = button.parentElement;
+    if (!wrapper || !wrapper.classList || !wrapper.classList.contains('btn-disabled-tip')) {
+        wrapper = document.createElement('span');
+        wrapper.className = 'btn-disabled-tip';
+        button.parentNode.insertBefore(wrapper, button);
+        wrapper.appendChild(button);
+    }
+    wrapper.title = message;
+}
+
+/**
+ * 项目是否在当前服务模式下可写（跨模式项目只读）
+ */
+function isProjectWritable(project) {
+    if (!project) {
+        return false;
+    }
+    const projectMode = (project.mode || 'analysis').toLowerCase();
+    return projectMode === (currentServerMode || 'analysis').toLowerCase();
+}
+
+/**
+ * 当前服务是否为 analysis 模式（模板/常规分析功能仅 analysis 模式可用）
+ */
+function isAnalysisMode() {
+    return (currentServerMode || 'analysis').toLowerCase() === 'analysis';
+}
+
+/**
+ * 释放服务内存缓存（无主库索引/H2 连接/表缓存），不删除磁盘结果
+ */
+async function releaseMemory() {
+    const projectId = currentProject ? currentProject.projectId : '';
+    const scope = projectId ? ('项目 ' + projectId) : '全部项目';
+    if (!confirm('释放' + scope + ' 的内存缓存？不影响磁盘结果，后续查询会按需重建。')) {
+        return;
+    }
+    try {
+        const response = await fetch(`${API_BASE}/system/release-memory?projectId=${encodeURIComponent(projectId)}`, {
+            method: 'POST'
+        });
+        const result = await response.json();
+        if (result.code === 200 && result.data) {
+            showToast(`已释放内存：约 ${result.data.releasedMb}MB（${result.data.scope}）`, 'success');
+            loadNoDbStatus(projectId);
+        } else {
+            showToast('释放内存失败: ' + (result.message || ''), 'error');
+        }
+    } catch (error) {
+        console.error('释放内存失败', error);
+        showToast('释放内存失败', 'error');
+    }
+}
+
+async function loadNoDbStatus(projectId) {
+    const element = document.getElementById('nodbStatus');
+    if (!element) {
+        return;
+    }
+    if (!projectId) {
+        element.textContent = '-';
+        element.title = '';
+        return;
+    }
+    try {
+        const response = await fetch(`${API_BASE}/system/nodb-status?projectId=${encodeURIComponent(projectId)}`);
+        const result = await response.json();
+        if (result.code !== 200 || !result.data) {
+            element.textContent = '-';
+            return;
+        }
+        const data = result.data;
+        if (!data.available) {
+            element.textContent = data.checkRunning ? '检查中' : '不可用';
+            element.title = data.checkRunning ? '兼容性检查执行中，检查完成后可查询' : '未执行无主库方法级检查（或解析产物已清理）';
+            return;
+        }
+        const built = data.queryIndexBuilt ? '已构建' : (data.cached ? '已缓存' : '未构建');
+        element.textContent = `${data.parseSizeMb}MB / ${built}${data.checkRunning ? ' / 检查中' : ''}`;
+        element.title = `实例: ${data.instanceId}\n解析目录: ${data.parseDir}\n堆使用: ${data.heapUsedMb}/${data.heapMaxMb}MB`;
+    } catch (error) {
+        console.error('加载无主库索引状态失败', error);
+        element.textContent = '获取失败';
     }
 }
 
@@ -284,6 +500,7 @@ async function loadConfigDefinitions() {
 
 // 页面加载完成后初始化
 document.addEventListener('DOMContentLoaded', function() {
+    loadServerMode();
     loadOutputRootPath();
     loadProjects();
     loadConfigDefinitions();

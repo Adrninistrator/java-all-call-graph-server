@@ -32,6 +32,13 @@ public class JACGConfigDTO implements Serializable {
     private Map<String, Object> dbConfig;
 
     /**
+     * 兼容性检查配置（键值对，独立保存到 _jacg_config/compat.properties）
+     * key: 配置项名称（ConfigCompatKeyEnum 枚举字段名）
+     * value: 配置值（可能是String、Boolean等类型，写入时转换为字符串）
+     */
+    private Map<String, Object> compatConfig;
+
+    /**
      * List配置（区分顺序）
      * key: 配置项名称
      * value: 配置值列表
@@ -66,6 +73,14 @@ public class JACGConfigDTO implements Serializable {
 
     public void setDbConfig(Map<String, Object> dbConfig) {
         this.dbConfig = dbConfig;
+    }
+
+    public Map<String, Object> getCompatConfig() {
+        return compatConfig;
+    }
+
+    public void setCompatConfig(Map<String, Object> compatConfig) {
+        this.compatConfig = compatConfig;
     }
 
     public Map<String, List<String>> getListConfig() {

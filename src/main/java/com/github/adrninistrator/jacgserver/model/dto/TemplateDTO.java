@@ -18,7 +18,7 @@ public class TemplateDTO implements Serializable {
     private String description;
 
     /**
-     * 调用链方向：caller(向下), callee(向上)
+     * 调用链方向：4caller(向下), 4callee(向上)
      */
     private String direction;
 
