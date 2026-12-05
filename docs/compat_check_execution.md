@@ -22,7 +22,7 @@
 
 - `scope=class_and_method`；
 - 老应用存在 → 启用升级基线；
-- 默认不做深挖；用户明确说“深挖 review”才加 `deepDiveUnits=["review"]`；
+- 默认不深挖；用户说“深挖需要人工复核的问题”才加 `deepDiveUnits=["review"]`，说“深挖全部有调用链的问题”才加 `deepDiveUnits=["all"]`；
 - 首次不要加 `ignoreEntries`。
 
 > 配置修改：先用 `query_config` 查看，再通过 `save_project_config` 写入；不要直接改配置文件。
