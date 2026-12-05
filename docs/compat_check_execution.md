@@ -2,7 +2,7 @@
 
 > 文中带 <...> 或 /path/to、D:/path/to 的均为占位示例，按实际路径替换。
 
-> 适用：jacg-server 0.1.0 / MCP 协议 2025-03-26；最后核对 2026-12-03。
+> 适用：jacg-server 0.1.1 / MCP 协议 2025-03-26；最后核对 2026-12-05。
 >
 > 用户只给 **老应用 / 新应用 / 新 JDK / 项目类规则 / 组织内包规则 / 本次重新编译规则（可选）** 时，按本文件执行，不要再让用户补技术参数。
 > 工具参数以 MCP `tools/list` 的 `inputSchema` 为准，本文不抄全量参数。
@@ -11,10 +11,10 @@
 
 | 用户说法 | 执行含义 |
 |---|---|
-| 老应用 | 升级基线：`upgradePackages.old`。tar.gz 直接传；目录传发布包根目录（含应用 jar 与依赖 jar）；老/新结构不一致时，指定各自 jar 相对目录（如 `apps,lib`），或直接传 jar 目录 |
-| 新应用 | 待检查包：`jarPaths`（tar.gz 先 `unpack_compat_input`，用返回的 `suggestedJarPaths`（示例可能是 `apps`/`lib`，不代表固定结构）） |
+| 老应用 | 升级基线：`upgradePackages.old`。tar.gz 直接传；目录传发布包根目录（含应用 jar 与依赖 jar）；老/新结构不一致时，指定各自 jar 的目录（按实际目录名），或直接传 jar 目录 |
+| 新应用 | 待检查包：`jarPaths`（tar.gz 先 `unpack_compat_input`，用返回的 `suggestedJarPaths`（以实际返回为准）） |
 | 新 JDK | `compat_gen_analysis_pack` 的 `jdk.dir`；**服务本身用 JDK 8+ 启动，不用目标 JDK 启动服务** |
-| 项目类规则 | 按用户给的规则：应用 jar 目录名 / 包前缀 / jar 名 / 混合。`apps`/`lib` 只是示例，不是默认约定；用户未给规则时才用内置构建结构识别，结构不标准时再配置 `project_class_scope.av` |
+| 项目类规则 | 按用户给的规则：应用 jar 目录名 / 包前缀 / jar 名 / 混合。目录名以实际结构为准；用户未给规则时才用内置构建结构识别，结构不标准时再配置 `project_class_scope.av` |
 | 本次会重新编译的项目类（可选） | 与项目类规则同一套表达式；命中类的引用发起记录跳过。具体配置 key 以 `query_config` 为准 |
 | 组织内包规则：com.example. | `OCFULE_COMPATIBILITY_ORGANIZATION_PACKAGE_PREFIX`；仅用于标签/噪音保护，**不决定项目类范围** |
 

@@ -1,8 +1,8 @@
 # 兼容性检查提示词模板
 
-> 适用 jacg-server 0.1.0 / 最后核对 2026-12-03。
+> 适用 jacg-server 0.1.1 / 最后核对 2026-12-05。
 
-> 文中的 `apps`/`lib` 仅为示例结构，不是默认或固定结构；项目类规则以用户实际给出的目录名/包前缀/jar 名为准。
+> 目录名/包名以实际发布包和项目结构为准；不要假设固定目录名。
 >
 > 日常用下面的**极简版**即可；需要精确控制 scope/深挖/忽略等边界情况时，再看后面的完整说明。
 
@@ -47,7 +47,7 @@ AI 自动推导/执行：新建项目（description / projectRootDir / jarPaths�
 ### 必填
 
 - 检测输入（应用 jar / 目录 / 压缩包；需包含应用 jar 与依赖库）：
-  - `D:\...\<应用目录>`（示例：`apps`）
+  - `D:\...\<应用目录>`
   - `D:\...\<依赖目录>`
 - 目标 JDK 目录（类级/方法级都需要）：
   - `D:\path\to\jdk-21`
@@ -64,7 +64,7 @@ AI 自动推导/执行：新建项目（description / projectRootDir / jarPaths�
 - 旧包 / 升级基线（做升级对比时填写；只查当前包可不填）：
   - `D:\...\old.tar.gz`
 - 本次会重新编译的项目类（可选；与 `project_class_scope.av` 同一套表达式变量，命中类的引用发起记录跳过）：
-  - 如 `string.equalsAny(outer_dir_name, 'apps')`
+  - 如 `string.equalsAny(outer_dir_name, '<实际应用目录名>')`
 - 组织内部包前缀（仅用于标签/噪音保护，不决定项目类范围）：
   - `com.example.`
 - 深挖范围：`review` / `all` / 指定单元（默认不做，增加耗时）
@@ -78,10 +78,12 @@ AI 自动推导/执行：新建项目（description / projectRootDir / jarPaths�
 
 ```text
 做兼容性检查：
-- 新包：D:\path\to\new-package\apps、D:\path\to\new-package\lib
+- 新包：D:\path	o
+ew-package\<应用目录>、D:\path	o
+ew-package\<依赖目录>
 - 目标 JDK：D:\path\to\jdk-21
 - 要方法级
-- 项目类规则：按应用 jar 所在目录名判断，目录名 <应用目录>（示例 apps；依赖目录为 lib）
+- 项目类规则：按应用 jar 所在目录名判断，目录名 <应用目录>（依赖目录按实际结构）
 - 旧包：D:\path\to\old-package.tar.gz
 - 组织内部包前缀：com.example.
 ```

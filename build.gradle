@@ -10,7 +10,7 @@ apply plugin: 'maven-publish'
 apply from: 'test.gradle'
 
 group 'com.github.adrninistrator'
-version = "0.1.0"
+version = "0.1.1"
 def projectName = "java-all-call-graph-server"
 description = "${projectName}"
 sourceCompatibility = 1.8

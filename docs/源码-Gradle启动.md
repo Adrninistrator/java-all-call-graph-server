@@ -102,7 +102,7 @@ start_thin_analysis.bat
 - `gradlew thinDist` 生成 87 个运行时 jar，包含：
   - `java-all-call-graph-4.2.0.jar`
   - `java-callgraph2-4.2.0.jar`
-  - `java-all-call-graph-server-0.1.0.jar`
+  - `java-all-call-graph-server-0.1.1.jar`
 - 用 `java -cp "lib/*"` 启动 thin 目录成功，`/api/v1/system/mode` 返回 200。
 
 ## 5. 注意事项

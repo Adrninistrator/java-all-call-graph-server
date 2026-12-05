@@ -30,3 +30,10 @@
 
 - 初始版本：jacg-server 工程、基础 Web 管理界面与接口。
 - 支持项目与配置管理，封装 java-all-call-graph / java-callgraph2 能力。
+
+## 0.1.1（2026-12-05）
+
+- 兼容性检查模式不再暴露模板修改工具：`SAVE_TEMPLATE_CONFIG` 加入 analysis-only 工具集。
+- 发布 thin jar + POM；不发布 fat jar 和 dist zip。
+- 依赖 `java-all-call-graph:4.2.0` / `java-callgraph2:4.2.0`，从 Maven Central 解析。
+

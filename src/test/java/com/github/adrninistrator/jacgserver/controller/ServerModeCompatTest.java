@@ -52,6 +52,7 @@ public class ServerModeCompatTest extends BaseTest {
         Assertions.assertTrue(names.contains("compat_gen_analysis_pack"));
         Assertions.assertTrue(names.contains("compat_preflight"));
         Assertions.assertFalse(names.contains("execute_analysis"));
+        Assertions.assertFalse(names.contains("save_template_config"));
     }
 
     @Test
@@ -80,6 +81,8 @@ public class ServerModeCompatTest extends BaseTest {
                             "compat 模式不应暴露 execute_analysis");
                     Assertions.assertFalse(names.contains("create_default_template"),
                             "compat 模式不应暴露 create_default_template");
+                    Assertions.assertFalse(names.contains("save_template_config"),
+                            "compat 模式不应暴露 save_template_config");
                 });
     }
 

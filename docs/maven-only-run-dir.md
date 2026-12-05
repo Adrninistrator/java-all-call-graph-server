@@ -1,21 +1,12 @@
 # Maven-only 运行目录构造说明
 
-> **Maven Central 限制（重要）**
+> **Maven Central**
 >
-> 当前依赖版本 `java-all-call-graph-server:0.1.0` **不在 Maven Central**；`java-all-call-graph:4.2.0`、`java-callgraph2:4.2.0` 在 Central。
-> Central 目前只有较老的 `java-callgraph2:4.1.0`、`java-all-call-graph:4.0.9`，没有 server artifact。
->
-> 如果环境只能访问 Maven Central、不能访问 GitHub：
->
-> 1. **推荐（不使用 fat jar）**：把 `java-all-call-graph-server` 源码复制到目标机；
->    server 的 `build.gradle` 依赖 `java-all-call-graph:4.2.0`，其传递依赖 `java-callgraph2:4.2.0`，两者都在 Central。
->    目标机执行 `gradlew bootRun -PserverMode=compat`，或执行 `gradlew thinDist` 生成 `build/thin`（lib + conf + start_thin 脚本）；
-> 2. 或把需要的 artifact 发布到目标环境可访问的 Maven 仓库；
-> 3. **不能**只靠 Maven Central 解析 server artifact；server 本身未发布到 Central，必须复制 server 源码或使用可访问的 Maven 仓库。
+> `java-all-call-graph-server:0.1.1`、`java-all-call-graph:4.2.0`、`java-callgraph2:4.2.0` 均可从 Maven Central 获取。
 
 
 > 本文说明运行目录的构造方式；`build.gradle`、`.mcp.json`、`.claude/`、`data/`、`log/` 都在运行目录生成。
-> 下文代码块是模板，**以实际运行目录下的 `build.gradle` 为准**；适用 jacg-server 0.1.0 / 最后核对 2026-12-03。
+> 下文代码块是模板，**以实际运行目录下的 `build.gradle` 为准**；适用 jacg-server 0.1.1 / 最后核对 2026-12-05。
 
 ## 1. 前置条件
 
@@ -24,9 +15,9 @@
 - 能访问包含以下 artifact 的 Maven 仓库：
   - `com.github.adrninistrator:java-callgraph2:4.2.0`
   - `com.github.adrninistrator:java-all-call-graph:4.2.0`
-  - `com.github.adrninistrator:java-all-call-graph-server:0.1.0`
+  - `com.github.adrninistrator:java-all-call-graph-server:0.1.1`
 
-先把 artifact 发布到该仓库（构建机执行，以下为 Gradle 示例）：
+如果使用私有仓库，先把 artifact 发布到该仓库；使用 Maven Central 可跳过此步。
 
 发布方式按各工程构建说明执行；目标仓库地址通过 `-PrepoUrl=...` 指定，不要依赖源码路径。
 
@@ -60,7 +51,7 @@ cp -r <server-repo>/gradlew <server-repo>/gradlew.bat <server-repo>/gradle "$RUN
 plugins { id 'java' }
 
 group = 'com.github.adrninistrator'
-version = '0.1.0'
+version = '0.1.1'
 
 java {
     sourceCompatibility = JavaVersion.VERSION_1_8
@@ -86,7 +77,7 @@ configurations {
 }
 
 dependencies {
-    jacgServerRuntime 'com.github.adrninistrator:java-all-call-graph-server:0.1.0'
+    jacgServerRuntime 'com.github.adrninistrator:java-all-call-graph-server:0.1.1'
 }
 
 configurations.all {

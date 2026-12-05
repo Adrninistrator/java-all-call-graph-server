@@ -1,6 +1,6 @@
 # jacg-server 文档
 
-> 基于公开版 `HTTP_SERVER.md`、`MCP_SERVER.md` 整理，并补充当前 0.1.0 版本的 analysis/compat 双模式、兼容性检查与 MCP 工具。
+> 基于公开版 `HTTP_SERVER.md`、`MCP_SERVER.md` 整理，并补充当前 0.1.1 版本的 analysis/compat 双模式、兼容性检查与 MCP 工具。
 
 ## 文档入口
 

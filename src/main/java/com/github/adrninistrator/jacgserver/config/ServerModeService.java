@@ -31,6 +31,7 @@ public class ServerModeService {
             McpToolEnum.QUERY_TEMPLATES,
             McpToolEnum.DELETE_TEMPLATE,
             McpToolEnum.CREATE_DEFAULT_TEMPLATE,
+            McpToolEnum.SAVE_TEMPLATE_CONFIG,
             McpToolEnum.EXECUTE_DEFAULT_TEMPLATE,
             McpToolEnum.EXECUTE_DEFAULT_TEMPLATE_FIND_STACK,
             McpToolEnum.QUERY_DB_TABLE_INFO,
